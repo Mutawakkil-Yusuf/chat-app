@@ -1,88 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 
-type TypingPayload = { user_id: string; display_name: string }
 export type TypingEntry = { userId: string; displayName: string }
 
-const TYPING_TIMEOUT_MS = 4000
+const EMPTY_TYPING: TypingEntry[] = []
 
 /**
- * Ephemeral typing indicators over Realtime broadcast (never persisted).
+ * Typing indicators backed by short-lived server signals (6 second expiry).
+ * Sends are throttled to one per 2 seconds. Polls while the tab is visible.
  */
 export function useTyping(
   conversationId: string | null,
   currentUserId: string | undefined,
 ) {
-  const [typingUsers, setTypingUsers] = useState<Map<string, TypingEntry>>(new Map())
-  const channelRef = useRef<RealtimeChannel | null>(null)
-  const timeoutsRef = useRef<Map<string, number>>(new Map())
+  const [typingUsers, setTypingUsers] = useState<TypingEntry[]>([])
   const lastSentRef = useRef(0)
 
   useEffect(() => {
-    if (!conversationId || !currentUserId) return
+    if (!conversationId || !currentUserId) {
+      return
+    }
 
-    const timeouts = timeoutsRef.current
-
-    const channel = supabase
-      .channel(`typing:${conversationId}`, {
-        config: { broadcast: { self: false } },
-      })
-      .on('broadcast', { event: 'typing' }, (message) => {
-        const payload = message.payload as TypingPayload
-        if (!payload?.user_id || payload.user_id === currentUserId) return
-
-        setTypingUsers((prev) => {
-          const next = new Map(prev)
-          next.set(payload.user_id, {
-            userId: payload.user_id,
-            displayName: payload.display_name,
-          })
-          return next
-        })
-
-        window.clearTimeout(timeouts.get(payload.user_id))
-        timeouts.set(
-          payload.user_id,
-          window.setTimeout(() => {
-            setTypingUsers((prev) => {
-              const next = new Map(prev)
-              next.delete(payload.user_id)
-              return next
-            })
-            timeouts.delete(payload.user_id)
-          }, TYPING_TIMEOUT_MS),
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const data = await apiFetch<{ typing: { user_id: string; display_name: string }[] }>(
+          `/api/conversations/${conversationId}/typing`,
         )
-      })
-      .subscribe()
+        if (cancelled) return
+        setTypingUsers(
+          data.typing.map((t) => ({ userId: t.user_id, displayName: t.display_name })),
+        )
+      } catch {
+        if (!cancelled) setTypingUsers([])
+      }
+    }
 
-    channelRef.current = channel
+    void poll()
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void poll()
+    }, 3000)
 
     return () => {
-      channelRef.current = null
-      timeouts.forEach((id) => window.clearTimeout(id))
-      timeouts.clear()
-      void supabase.removeChannel(channel)
+      cancelled = true
+      window.clearInterval(interval)
     }
   }, [conversationId, currentUserId])
 
   const sendTyping = useCallback(
     (displayName: string) => {
-      if (!currentUserId) return
+      if (!currentUserId || !conversationId) return
       const now = Date.now()
       if (now - lastSentRef.current < 2000) return
       lastSentRef.current = now
-      void channelRef.current?.send({
-        type: 'broadcast',
-        event: 'typing',
-        payload: {
-          user_id: currentUserId,
-          display_name: displayName,
-        } satisfies TypingPayload,
-      })
+      void apiFetch(`/api/conversations/${conversationId}/typing`, {
+        method: 'POST',
+        body: { displayName },
+      }).catch(() => undefined)
     },
-    [currentUserId],
+    [conversationId, currentUserId],
   )
 
-  return { typingUsers: Array.from(typingUsers.values()), sendTyping }
+  return {
+    typingUsers: conversationId && currentUserId ? typingUsers : EMPTY_TYPING,
+    sendTyping,
+  }
 }

@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { ChatHeader } from './ChatHeader'
 import { MessageList } from './MessageList'
 import { MessageComposer } from './MessageComposer'
-import { TypingIndicator } from './TypingIndicator'
 import { useMembers } from '@/hooks/useMembers'
 import {
   useMessages,
@@ -14,6 +13,7 @@ import {
 } from '@/hooks/useMessages'
 import { useMarkConversationRead } from '@/hooks/useConversations'
 import { useTyping } from '@/hooks/useTyping'
+import { conversationTitle } from '@/lib/conversation'
 import type { ConversationOverview, MessageWithRelations } from '@/types/models'
 
 type ChatWindowProps = {
@@ -57,26 +57,35 @@ export function ChatWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id, messages.length])
 
-  const handleSend = (body: string, replyToId: string | null) => {
-    sendMessage.mutate(
-      { conversationId: conversation.id, body, replyToId },
-      {
-        onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Failed to send'),
-        onSuccess: () => setReplyingTo(null),
-      },
-    )
+  const handleSend = async (body: string, replyToId: string | null) => {
+    try {
+      await sendMessage.mutateAsync({
+        conversationId: conversation.id,
+        body,
+        replyToId,
+      })
+      setReplyingTo(null)
+      return true
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to send')
+      return false
+    }
   }
 
-  const handleEditSubmit = (body: string) => {
-    if (!editing) return
-    editMessage.mutate(
-      { messageId: editing.id, body, conversationId: conversation.id },
-      {
-        onError: () => toast.error('Failed to edit message'),
-        onSuccess: () => setEditing(null),
-      },
-    )
+  const handleEditSubmit = async (body: string) => {
+    if (!editing) return false
+    try {
+      await editMessage.mutateAsync({
+        messageId: editing.id,
+        body,
+        conversationId: conversation.id,
+      })
+      setEditing(null)
+      return true
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to edit message')
+      return false
+    }
   }
 
   const handleDelete = (message: MessageWithRelations) => {
@@ -85,13 +94,23 @@ export function ChatWindow({
       { messageId: message.id, conversationId: conversation.id },
       {
         onError: () => toast.error('Failed to delete message'),
-        onSuccess: () => toast.success('Message deleted'),
+        onSuccess: () => {
+          toast.success('Message deleted')
+          setEditing((current) => (current?.id === message.id ? null : current))
+          setReplyingTo((current) => (current?.id === message.id ? null : current))
+        },
       },
     )
   }
 
   const handleToggleReaction = (messageId: string, emoji: string, active: boolean) => {
-    toggleReaction.mutate({ messageId, emoji, active, conversationId: conversation.id })
+    toggleReaction.mutate(
+      { messageId, emoji, active, conversationId: conversation.id },
+      {
+        onError: (error) =>
+          toast.error(error instanceof Error ? error.message : 'Failed to update reaction'),
+      },
+    )
   }
 
   const replySenderName = replyingTo
@@ -101,14 +120,18 @@ export function ChatWindow({
         'Unknown')
     : undefined
 
+  const isGroup = conversation.kind === 'group'
+  const title = conversationTitle(conversation)
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <>
       <ChatHeader
         conversation={conversation}
         members={members}
         currentUserId={currentUserId}
         onlineUserIds={onlineUserIds}
         typingUsers={typingUsers}
+        messageCount={messages.length}
         onBack={onBack}
       />
 
@@ -116,6 +139,7 @@ export function ChatWindow({
         messages={messages}
         currentUserId={currentUserId}
         members={members}
+        typingUsers={typingUsers}
         loading={messagesQuery.isLoading}
         hasNextPage={Boolean(messagesQuery.hasNextPage)}
         isFetchingNextPage={messagesQuery.isFetchingNextPage}
@@ -132,15 +156,12 @@ export function ChatWindow({
         onToggleReaction={handleToggleReaction}
       />
 
-      <div className="px-4">
-        <TypingIndicator users={typingUsers} />
-      </div>
-
       <MessageComposer
         key={editing?.id ?? 'composer'}
         editing={editing}
         replyingTo={replyingTo}
-        sending={sendMessage.isPending}
+        sending={sendMessage.isPending || editMessage.isPending}
+        placeholder={isGroup ? 'Write to the group…' : `Write to ${title}…`}
         onSend={handleSend}
         onEditSubmit={handleEditSubmit}
         onCancelEdit={() => setEditing(null)}
@@ -148,6 +169,6 @@ export function ChatWindow({
         onTyping={() => sendTyping(currentUserDisplayName)}
         replySenderName={replySenderName}
       />
-    </div>
+    </>
   )
 }

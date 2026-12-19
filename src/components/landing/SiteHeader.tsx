@@ -1,101 +1,122 @@
-import { useState } from 'react'
-import { Menu, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { cn } from 'cn'
-import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/brand/Logo'
-import { GithubIcon } from '@/components/brand/GithubIcon'
 import { ThemeToggle } from '@/components/theme/ThemeToggle'
 import { useAuth } from '@/providers/auth-context'
+import { GITHUB_URL } from './content'
 
-const NAV = [
-  { to: '/features', label: 'Features' },
-  { to: '/about', label: 'About' },
-]
+const ArrowIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2.5 8h11M9.5 4l4 4-4 4" />
+  </svg>
+)
 
-const GITHUB_URL = 'https://github.com/Mutawakkil-Yusuf/chat-app'
+const MenuIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <path d="M2.5 5h11M2.5 11h11" />
+  </svg>
+)
 
 export function SiteHeader() {
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
-  const appHref = user ? '/chats' : '/login'
-  const appLabel = user ? 'Open app' : 'Sign in'
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
-    cn(
-      'rounded-md px-3 py-2 text-sm font-medium transition-colors',
-      isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-    )
+  const appHref = user ? '/chats' : '/login'
+  const appLabel = user ? 'Open app' : 'Start chatting'
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        menuButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open])
+
+  const closeMenu = () => setOpen(false)
 
   return (
-    <header className="pt-safe sticky top-0 z-40 border-b bg-background/80 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4">
-        <Link to="/" aria-label="Ripple home">
+    <header className="site-header">
+      <div className="container masthead">
+        <Link to="/" className="brand" aria-label="2gist home">
           <Logo />
         </Link>
 
-        <nav className="ml-4 hidden items-center gap-1 md:flex">
-          {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} className={linkClass}>
-              {item.label}
-            </NavLink>
-          ))}
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
+        <nav className="primary-nav" aria-label="Primary">
+          <NavLink to="/features">Features</NavLink>
+          <Link to={appHref}>The app</Link>
+          <a href={GITHUB_URL} target="_blank" rel="noreferrer">
             GitHub
           </a>
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="mast-actions">
+          {!user ? (
+            <Link to="/login" className="link-under signin">
+              Sign in
+            </Link>
+          ) : null}
           <ThemeToggle />
-          <Button asChild size="sm" className="hidden sm:inline-flex">
-            <Link to={appHref}>{appLabel}</Link>
-          </Button>
+          <Link to={appHref} className="btn btn-ink btn-sm">
+            {appLabel}
+          </Link>
           <button
+            ref={menuButtonRef}
             type="button"
-            className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:text-foreground md:hidden"
-            aria-label={open ? 'Close menu' : 'Open menu'}
+            className="icon-btn menu-btn"
+            aria-label="Open menu"
             aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
+            aria-controls="mobilePanel"
+            onClick={() => setOpen((value) => !value)}
           >
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+            <MenuIcon />
           </button>
         </div>
       </div>
 
-      {open ? (
-        <nav className="border-t px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-1">
-            {NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={linkClass}
-                onClick={() => setOpen(false)}
-              >
-                {item.label}
-              </NavLink>
-            ))}
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              <GithubIcon className="size-4" /> GitHub
-            </a>
-            <Button asChild size="sm" className="mt-2">
-              <Link to={appHref} onClick={() => setOpen(false)}>
-                {appLabel}
-              </Link>
-            </Button>
-          </div>
-        </nav>
-      ) : null}
+      <nav
+        className={`mobile-panel${open ? ' is-open' : ''}`}
+        id="mobilePanel"
+        aria-label="Mobile"
+      >
+        <NavLink to="/features" onClick={closeMenu}>
+          Features
+        </NavLink>
+        <Link to={appHref} onClick={closeMenu}>
+          The app
+        </Link>
+        <a href={GITHUB_URL} target="_blank" rel="noreferrer" onClick={closeMenu}>
+          GitHub
+        </a>
+        {!user ? (
+          <Link to="/login" onClick={closeMenu}>
+            Sign in
+          </Link>
+        ) : null}
+        <Link to={appHref} className="mobile-cta" onClick={closeMenu}>
+          {appLabel}
+          <ArrowIcon />
+        </Link>
+      </nav>
     </header>
   )
 }

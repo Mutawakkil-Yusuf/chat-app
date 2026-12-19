@@ -34,3 +34,8 @@ coverage
 # Supabase local
 supabase/.temp
 supabase/.branches
+
+# Worker secrets (never commit)
+server/.dev.vars
+server/.dev.vars.*
+.neon

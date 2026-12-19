@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🙏', '🔥']
@@ -12,19 +13,24 @@ type ReactionPickerProps = {
 export function ReactionPicker({
   onPick,
   children,
-  align = 'center',
+  align = 'start',
 }: ReactionPickerProps) {
+  const [open, setOpen] = useState(false)
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} className="w-auto p-1.5">
-        <div className="flex gap-0.5">
+      <PopoverContent align={align} className="reaction-pop" sideOffset={6}>
+        <div className="reaction-options">
           {QUICK_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
-              onClick={() => onPick(emoji)}
-              className="rounded-md p-1 text-lg leading-none transition-transform hover:scale-125 hover:bg-muted"
+              onClick={() => {
+                setOpen(false)
+                onPick(emoji)
+              }}
+              className="reaction-emoji"
               aria-label={`React with ${emoji}`}
             >
               {emoji}

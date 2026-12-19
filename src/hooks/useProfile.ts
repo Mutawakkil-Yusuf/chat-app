@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { supabase } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import type { Profile } from '@/types/models'
 
@@ -10,15 +10,7 @@ export function useProfile(userId: string | undefined) {
   return useQuery({
     queryKey: queryKeys.profile(userId ?? 'anonymous'),
     enabled: Boolean(userId),
-    queryFn: async (): Promise<Profile> => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId as string)
-        .single()
-      if (error) throw error
-      return data
-    },
+    queryFn: async (): Promise<Profile> => apiFetch<Profile>('/api/me'),
   })
 }
 
@@ -29,8 +21,15 @@ export function useUpdateProfile(userId: string | undefined) {
       updates: Partial<Pick<Profile, 'display_name' | 'username' | 'avatar_url' | 'bio'>>,
     ) => {
       if (!userId) throw new Error('Not authenticated')
-      const { error } = await supabase.from('profiles').update(updates).eq('id', userId)
-      if (error) throw error
+      await apiFetch<Profile>('/api/profile', {
+        method: 'PATCH',
+        body: {
+          displayName: updates.display_name,
+          username: updates.username,
+          avatarUrl: updates.avatar_url,
+          bio: updates.bio,
+        },
+      })
     },
     onSuccess: () => {
       if (userId) queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) })
@@ -44,10 +43,7 @@ export function usePresenceHeartbeat(userId: string | undefined) {
     if (!userId) return
 
     const beat = () => {
-      void supabase
-        .from('profiles')
-        .update({ last_seen_at: new Date().toISOString() })
-        .eq('id', userId)
+      void apiFetch('/api/me/heartbeat', { method: 'POST' }).catch(() => undefined)
     }
 
     beat()

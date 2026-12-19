@@ -1,47 +1,53 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 
-type PresenceMeta = { user_id: string; online_at: string }
+const ONLINE_WINDOW_MS = 90_000
+const POLL_MS = 15_000
+const EMPTY_ONLINE = new Set<string>()
 
 /**
- * Tracks which users are currently connected, app-wide, using a single
- * Realtime presence channel keyed by user id.
+ * Who is currently around, derived from last_seen_at heartbeats of people
+ * who share a conversation with you (plus yourself). Polls while visible.
  */
 export function useOnlineUsers(currentUserId: string | undefined) {
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
-    if (!currentUserId) return
+    if (!currentUserId) {
+      return
+    }
 
-    const channel = supabase.channel('online-users', {
-      config: { presence: { key: currentUserId } },
-    })
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const data = await apiFetch<{ users: { id: string; last_seen_at: string }[] }>(
+          '/api/presence',
+        )
+        if (cancelled) return
+        const now = Date.now()
+        setOnlineUserIds(
+          new Set(
+            data.users
+              .filter((u) => now - new Date(u.last_seen_at).getTime() < ONLINE_WINDOW_MS)
+              .map((u) => u.id),
+          ),
+        )
+      } catch {
+        if (!cancelled) setOnlineUserIds(new Set())
+      }
+    }
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState<PresenceMeta>()
-        const next = new Set<string>()
-        for (const presences of Object.values(state)) {
-          for (const presence of presences) {
-            if (presence.user_id) next.add(presence.user_id)
-          }
-        }
-        setOnlineUserIds(next)
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: currentUserId,
-            online_at: new Date().toISOString(),
-          } satisfies PresenceMeta)
-        }
-      })
+    void poll()
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void poll()
+    }, POLL_MS)
 
     return () => {
+      cancelled = true
+      window.clearInterval(interval)
       setOnlineUserIds(new Set())
-      void supabase.removeChannel(channel)
     }
   }, [currentUserId])
 
-  return onlineUserIds
+  return currentUserId ? onlineUserIds : EMPTY_ONLINE
 }

@@ -1,20 +1,27 @@
 {
-  "name": "Ripple — Conversations that flow.",
-  "short_name": "Ripple",
-  "description": "Realtime chat with presence, typing indicators, reactions and more.",
+  "name": "2gist: Come gist.",
+  "short_name": "2gist",
+  "description": "Live chat with presence, typing, reactions and read receipts. Your people. Your gist.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#ffffff",
-  "theme_color": "#d03929",
+  "background_color": "#e2f5e7",
+  "theme_color": "#e2f5e7",
+  "lang": "en",
   "categories": ["social", "productivity", "communication"],
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     },
     {
@@ -22,6 +29,18 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

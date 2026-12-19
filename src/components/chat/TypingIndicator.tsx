@@ -1,23 +1,44 @@
+import { UserAvatar } from '@/components/UserAvatar'
+import type { MemberWithProfile } from '@/types/models'
 import type { TypingEntry } from '@/hooks/useTyping'
 
-export function TypingIndicator({ users }: { users: TypingEntry[] }) {
+type TypingIndicatorProps = {
+  users: TypingEntry[]
+  members: MemberWithProfile[]
+}
+
+function typingLabel(users: TypingEntry[]) {
+  if (users.length === 1) return `${users[0].displayName} is typing`
+  if (users.length === 2) {
+    return `${users[0].displayName} and ${users[1].displayName} are typing`
+  }
+  return 'Several people are typing'
+}
+
+export function TypingIndicator({ users, members }: TypingIndicatorProps) {
   if (users.length === 0) return null
 
-  const label =
-    users.length === 1
-      ? `${users[0].displayName} is typing`
-      : users.length === 2
-        ? `${users[0].displayName} and ${users[1].displayName} are typing`
-        : `${users.length} people are typing`
+  const lead = users[0]
+  const leadMember = members.find((member) => member.user_id === lead.userId)
+  const leadProfile = leadMember?.profile
+  const leadName = leadProfile?.display_name ?? lead.displayName
 
   return (
-    <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-      <span className="flex gap-0.5" aria-hidden="true">
-        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
-        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
-        <span className="size-1.5 animate-bounce rounded-full bg-current" />
+    <div className="typing-row" aria-hidden="true">
+      <UserAvatar
+        id={lead.userId}
+        name={leadName}
+        avatarUrl={leadProfile?.avatar_url}
+        size={36}
+      />
+      <span className="typing-copy">
+        <span className="typing-dots">
+          <span />
+          <span />
+          <span />
+        </span>
+        {typingLabel(users)}
       </span>
-      <span>{label}…</span>
     </div>
   )
 }

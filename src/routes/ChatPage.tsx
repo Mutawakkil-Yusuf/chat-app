@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { MessageSquareDashed } from 'lucide-react'
-import { cn } from 'cn'
 import { Sidebar } from '@/components/chat/Sidebar'
 import { ChatWindow } from '@/components/chat/ChatWindow'
 import { NewConversationDialog } from '@/components/chat/NewConversationDialog'
@@ -10,6 +8,51 @@ import { useAuth } from '@/providers/auth-context'
 import { useConversations } from '@/hooks/useConversations'
 import { useProfile, usePresenceHeartbeat } from '@/hooks/useProfile'
 import { useOnlineUsers } from '@/hooks/useOnlineUsers'
+import { conversationTitle } from '@/lib/conversation'
+
+const BackIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M13 8H3M7 4 3 8l4 4" />
+  </svg>
+)
+
+function EmptyRoom({
+  onBack,
+  onNewConversation,
+}: {
+  onBack: () => void
+  onNewConversation: () => void
+}) {
+  return (
+    <div className="room-empty">
+      <button
+        type="button"
+        className="icon-btn back-btn"
+        onClick={onBack}
+        aria-label="Back to conversations"
+      >
+        <BackIcon />
+      </button>
+      <h1 className="room-empty-title">
+        Pick up a <em>thread.</em>
+      </h1>
+      <p className="room-empty-copy">
+        Choose a conversation from the inbox, or start a new one to begin chatting.
+      </p>
+      <button type="button" className="btn btn-ink" onClick={onNewConversation}>
+        New conversation
+      </button>
+    </div>
+  )
+}
 
 export function ChatPage() {
   const { user, signOut } = useAuth()
@@ -42,14 +85,8 @@ export function ChatPage() {
   }
 
   return (
-    <div className="app-shell flex h-svh overflow-hidden">
-      <aside
-        className={cn(
-          'w-full shrink-0 md:flex md:w-80 lg:w-96',
-          selected ? 'hidden' : 'flex',
-        )}
-        aria-hidden={Boolean(selected)}
-      >
+    <div className="app-body app-shell">
+      <div className="app" id="app" data-view={selected ? 'chat' : 'list'}>
         <Sidebar
           profile={profile}
           currentUserId={userId}
@@ -62,48 +99,45 @@ export function ChatPage() {
           onOpenProfile={() => setProfileOpen(true)}
           onSignOut={handleSignOut}
         />
-      </aside>
 
-      <main
-        className={cn('min-w-0 flex-1 flex-col', selected ? 'flex' : 'hidden md:flex')}
-      >
-        {selected ? (
-          <ChatWindow
-            key={selected.id}
-            conversation={selected}
+        <main
+          className="room"
+          aria-label={
+            selected ? `Conversation with ${conversationTitle(selected)}` : 'Conversation'
+          }
+        >
+          {selected ? (
+            <ChatWindow
+              key={selected.id}
+              conversation={selected}
+              currentUserId={userId}
+              currentUserDisplayName={displayName}
+              onlineUserIds={onlineUserIds}
+              onBack={handleBack}
+            />
+          ) : (
+            <EmptyRoom onBack={handleBack} onNewConversation={() => setNewOpen(true)} />
+          )}
+        </main>
+
+        {userId ? (
+          <NewConversationDialog
+            open={newOpen}
+            onOpenChange={setNewOpen}
             currentUserId={userId}
-            currentUserDisplayName={displayName}
-            onlineUserIds={onlineUserIds}
-            onBack={handleBack}
+            onCreated={handleCreated}
           />
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-            <MessageSquareDashed className="size-10" />
-            <div>
-              <p className="font-medium text-foreground">Select a conversation</p>
-              <p className="text-sm">Or start a new one to begin chatting.</p>
-            </div>
-          </div>
-        )}
-      </main>
+        ) : null}
 
-      {userId ? (
-        <NewConversationDialog
-          open={newOpen}
-          onOpenChange={setNewOpen}
-          currentUserId={userId}
-          onCreated={handleCreated}
-        />
-      ) : null}
-
-      {userId && profile ? (
-        <ProfileDialog
-          open={profileOpen}
-          onOpenChange={setProfileOpen}
-          userId={userId}
-          profile={profile}
-        />
-      ) : null}
+        {userId && profile ? (
+          <ProfileDialog
+            open={profileOpen}
+            onOpenChange={setProfileOpen}
+            userId={userId}
+            profile={profile}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }

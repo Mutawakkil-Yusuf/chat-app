@@ -31,6 +31,7 @@ export type PublicProfile = Pick<
 export type MemberWithProfile = {
   user_id: string
   role: string
+  last_read_at: string | null
   profile: PublicProfile | null
 }
 

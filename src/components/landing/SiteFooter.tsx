@@ -1,61 +1,44 @@
 import { Link } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
 import { GithubIcon } from '@/components/brand/GithubIcon'
-
-const GITHUB_URL = 'https://github.com/Mutawakkil-Yusuf/chat-app'
+import { useAuth } from '@/providers/auth-context'
+import { GITHUB_URL } from './content'
 
 export function SiteFooter() {
+  const { user } = useAuth()
+  const appHref = user ? '/chats' : '/login'
+  const year = new Date().getFullYear()
+
   return (
-    <footer className="border-t">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-3">
-          <Logo />
-          <p className="max-w-xs text-sm text-muted-foreground">
-            Realtime chat with presence, typing indicators and reactions. Conversations
-            that flow.
-          </p>
-        </div>
-
-        <div className="flex gap-12">
-          <div className="space-y-2 text-sm">
-            <p className="font-medium">Product</p>
-            <Link
-              to="/features"
-              className="block text-muted-foreground hover:text-foreground"
-            >
-              Features
+    <footer className="site-footer">
+      <div className="container">
+        <div className="footer-grid">
+          <div className="footer-brand">
+            <Link to="/" className="brand" aria-label="2gist home">
+              <Logo />
             </Link>
-            <Link
-              to="/about"
-              className="block text-muted-foreground hover:text-foreground"
-            >
-              About
-            </Link>
+            <p>Your people. Your gist.</p>
           </div>
-          <div className="space-y-2 text-sm">
-            <p className="font-medium">More</p>
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
-            >
-              <GithubIcon className="size-3.5" /> GitHub
+
+          <div className="footer-col">
+            <h4>product</h4>
+            <Link to="/features">Features</Link>
+            <Link to={appHref}>The app</Link>
+            {!user ? <Link to="/login">Sign in</Link> : null}
+          </div>
+
+          <div className="footer-col">
+            <h4>more</h4>
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
+              <GithubIcon /> GitHub
             </a>
-            <Link
-              to="/login"
-              className="block text-muted-foreground hover:text-foreground"
-            >
-              Sign in
-            </Link>
+            <Link to="/about">About</Link>
           </div>
         </div>
-      </div>
 
-      <div className="border-t">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Ripple</p>
-          <p>Built with React, Supabase &amp; Tailwind CSS</p>
+        <div className="footer-bottom">
+          <p>© {year} 2gist</p>
+          <p>Free for small circles.</p>
         </div>
       </div>
     </footer>

@@ -1,36 +1,45 @@
-import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-context'
+
+const ArrowIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2.5 8h11M9.5 4l4 4-4 4" />
+  </svg>
+)
 
 export function CtaBand() {
   const { user } = useAuth()
   const appHref = user ? '/chats' : '/login'
-  const appLabel = user ? 'Open Ripple' : 'Start chatting'
+  const appLabel = user ? 'Open app' : 'Start chatting'
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-20">
-      <div className="relative overflow-hidden rounded-2xl border bg-card px-6 py-14 text-center sm:px-12">
-        <div
-          className="pointer-events-none absolute inset-0 -z-10"
-          style={{
-            background:
-              'radial-gradient(50% 120% at 50% 0%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%)',
-          }}
-        />
-        <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-          Ready when you are.
+    <section className="cta">
+      <div className="container cta-inner">
+        <h2 className="cta-title">
+          Start with one <em>person.</em>
         </h2>
-        <p className="mx-auto mt-3 max-w-md text-pretty text-muted-foreground">
-          Sign in with Google or a magic link and start a conversation in seconds.
+        <p className="cta-copy">
+          Sign in with Google or a magic link, then open a room and invite someone.
         </p>
-        <div className="mt-8 flex justify-center">
-          <Button asChild size="lg">
-            <Link to={appHref}>
-              {appLabel} <ArrowRight className="size-4" />
-            </Link>
-          </Button>
+        <div className="cta-actions">
+          <Link to={appHref} className="btn btn-paper">
+            {appLabel}
+            <ArrowIcon />
+          </Link>
+          <Link to="/features" className="cta-link">
+            See features
+            <ArrowIcon />
+          </Link>
         </div>
+
       </div>
     </section>
   )

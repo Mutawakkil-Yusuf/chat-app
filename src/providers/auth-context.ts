@@ -1,9 +1,19 @@
 import { createContext, useContext } from 'react'
-import type { Session, User } from '@supabase/supabase-js'
+
+export type AppUser = {
+  id: string
+  email: string
+  name?: string | null
+  image?: string | null
+}
+
+export type AuthSession = {
+  user: AppUser
+}
 
 export type AuthContextValue = {
-  session: Session | null
-  user: User | null
+  session: AuthSession | null
+  user: AppUser | null
   loading: boolean
   signInWithGoogle: () => Promise<{ error: string | null }>
   signInWithMagicLink: (email: string) => Promise<{ error: string | null }>

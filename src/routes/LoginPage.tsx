@@ -3,20 +3,10 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Mail } from 'lucide-react'
-import { Navigate, Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/theme/ThemeToggle'
-import { LogoMark } from '@/components/brand/Logo'
 import { useAuth } from '@/providers/auth-context'
 
 const schema = z.object({
@@ -27,7 +17,7 @@ type FormValues = z.infer<typeof schema>
 
 function GoogleIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"
@@ -84,76 +74,77 @@ export function LoginPage() {
   if (user) return <Navigate to="/chats" replace />
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center bg-muted/40 p-4">
-      <div className="absolute top-4 right-4">
+    <div className="auth">
+      <div className="auth-top">
+        <Link to="/" aria-label="2gist home">
+          <Logo />
+        </Link>
         <ThemeToggle />
       </div>
 
-      <div className="w-full max-w-sm">
-        <Link
-          to="/"
-          aria-label="Ripple home"
-          className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold tracking-tight"
-        >
-          <LogoMark className="size-8" decorative />
-          Ripple
-        </Link>
+      <div className="container auth-main">
+        <div className="auth-note">
+          <p className="page-kicker">Sign in</p>
+          <h1 className="auth-title">
+            Welcome <em>back.</em>
+          </h1>
+          <p className="auth-copy">
+            Sign in to pick your conversations back up. No password to remember.
+          </p>
+          <p className="auth-quote">“Your people. Your gist.”</p>
+        </div>
 
-        <Card className="w-full shadow-lg">
-          <CardHeader className="items-center text-center">
-            <CardTitle className="text-2xl">Welcome back</CardTitle>
-            <CardDescription>Sign in to keep the conversation flowing.</CardDescription>
-          </CardHeader>
+        <div className="auth-panel">
+          <h2 className="auth-panel-title">Continue to 2gist</h2>
+          <p className="auth-panel-sub">
+            Use Google, or have a magic link sent to your inbox.
+          </p>
 
-          <CardContent className="space-y-5">
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={onGoogle}
-              disabled={googleLoading}
-            >
-              <GoogleIcon />
-              Continue with Google
-            </Button>
+          <button
+            type="button"
+            className="btn btn-hairline auth-google"
+            onClick={onGoogle}
+            disabled={googleLoading}
+          >
+            <GoogleIcon />
+            Continue with Google
+          </button>
 
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />
-              OR
-              <span className="h-px flex-1 bg-border" />
+          <div className="auth-or">or</div>
+
+          {linkSent ? (
+            <div className="auth-sent" role="status">
+              <Mail aria-hidden="true" />
+              <p className="auth-sent-title">Magic link sent</p>
+              <p className="auth-sent-copy">
+                Follow the link we emailed you to finish signing in.
+              </p>
             </div>
-
-            {linkSent ? (
-              <div className="rounded-lg border bg-muted/50 p-4 text-center text-sm">
-                <Mail className="mx-auto mb-2 size-5 text-muted-foreground" />
-                <p className="font-medium">Magic link sent</p>
-                <p className="text-muted-foreground">
-                  Follow the link we emailed you to finish signing in.
-                </p>
+          ) : (
+            <form onSubmit={handleSubmit(onSubmit)} className="auth-form" noValidate>
+              <div className="auth-field">
+                <label htmlFor="email">Email</label>
+                <input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  aria-invalid={Boolean(errors.email)}
+                  {...register('email')}
+                />
+                {errors.email ? (
+                  <p className="auth-error" role="alert">
+                    {errors.email.message}
+                  </p>
+                ) : null}
               </div>
-            ) : (
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    aria-invalid={Boolean(errors.email)}
-                    {...register('email')}
-                  />
-                  {errors.email ? (
-                    <p className="text-xs text-destructive">{errors.email.message}</p>
-                  ) : null}
-                </div>
-                <Button type="submit" className="w-full" disabled={isSubmitting}>
-                  <Mail />
-                  Email me a sign-in link
-                </Button>
-              </form>
-            )}
-          </CardContent>
-        </Card>
+              <button type="submit" className="btn btn-ink auth-submit" disabled={isSubmitting}>
+                <Mail aria-hidden="true" />
+                Email me a sign-in link
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   )

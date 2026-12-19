@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-label="Ripple">
-  <rect width="32" height="32" fill="#d03929" />
-  <g fill="none" stroke="#ffffff" stroke-width="1.9">
-    <circle cx="16" cy="16" r="4.2" opacity="0.6" />
-    <circle cx="16" cy="16" r="7.6" opacity="0.32" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="512" height="512" role="img" aria-label="2gist">
+  <rect width="36" height="36" fill="#E2F5E7" />
+  <g transform="translate(3.6 4) scale(0.8)">
+    <rect x="2" y="2" width="32" height="32" rx="9" fill="#07975A" stroke="#0A1F12" stroke-width="2" />
+    <text x="16.5" y="26.5" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="900" font-size="22" fill="#FFFFFF">2</text>
+    <circle cx="27.5" cy="8.5" r="3" fill="#FFB300" stroke="#0A1F12" stroke-width="1.4" />
   </g>
-  <circle cx="16" cy="16" r="2.2" fill="#ffffff" />
 </svg>

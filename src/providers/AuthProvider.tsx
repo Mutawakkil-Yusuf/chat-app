@@ -1,52 +1,80 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
-import { supabase } from '@/lib/supabase'
-import { AuthContext, type AuthContextValue } from './auth-context'
+import { authClient } from '@/lib/neon-auth'
+import { invalidateTokenCache } from '@/lib/api'
+import { AuthContext, type AppUser, type AuthContextValue, type AuthSession } from './auth-context'
+
+function toAppUser(
+  user: { id: string; email: string; name?: string | null; image?: string | null } | null | undefined,
+): AppUser | null {
+  if (!user) return null
+  return { id: user.id, email: user.email, name: user.name ?? null, image: user.image ?? null }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSession] = useState<AuthSession | null>(null)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    let active = true
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return
-      setSession(data.session)
+  const refresh = useCallback(async () => {
+    try {
+      const { data } = await authClient.getSession()
+      const user = toAppUser(data?.user ?? null)
+      setSession(user ? { user } : null)
+    } catch {
+      setSession(null)
+    } finally {
       setLoading(false)
-    })
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-      setLoading(false)
-    })
-
-    return () => {
-      active = false
-      subscription.unsubscribe()
     }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    authClient
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return
+        const user = toAppUser(data?.user ?? null)
+        setSession(user ? { user } : null)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setSession(null)
+        setLoading(false)
+      })
+
+    const onFocus = () => void refresh()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [refresh])
+
   const signInWithGoogle = useCallback(async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { error } = await authClient.signIn.social({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/chats` },
+      callbackURL: `${window.location.origin}/chats`,
     })
     return { error: error?.message ?? null }
   }, [])
 
   const signInWithMagicLink = useCallback(async (email: string) => {
-    const { error } = await supabase.auth.signInWithOtp({
+    const { error } = await authClient.signIn.magicLink({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/chats` },
+      callbackURL: `${window.location.origin}/chats`,
     })
     return { error: error?.message ?? null }
   }, [])
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    await authClient.signOut()
+    invalidateTokenCache()
+    setSession(null)
   }, [])
 
   const value = useMemo<AuthContextValue>(

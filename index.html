@@ -1,49 +1,54 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#e2f5e7" />
     <meta
       name="description"
-      content="Ripple — realtime chat with presence, typing indicators, reactions and more. Conversations that flow."
+      content="2gist is live chat with presence, typing, reactions and read receipts. Your people. Your gist."
     />
     <link rel="canonical" href="https://ripple-chatz.vercel.app/" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Ripple" />
-    <meta name="application-name" content="Ripple" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="2gist" />
+    <meta name="application-name" content="2gist" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Ripple" />
-    <meta property="og:title" content="Ripple — Conversations that flow." />
+    <meta property="og:site_name" content="2gist" />
+    <meta property="og:title" content="2gist: Come gist." />
     <meta
       property="og:description"
-      content="Realtime chat with presence, typing indicators, reactions and more."
+      content="Live chat with presence, typing, reactions and read receipts. Your people. Your gist."
     />
-    <meta property="og:image" content="https://ripple-chatz.vercel.app/icon.svg" />
+    <meta property="og:image" content="https://ripple-chatz.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="2gist: Come gist." />
     <meta property="og:url" content="https://ripple-chatz.vercel.app/" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Ripple — Conversations that flow." />
+    <meta name="twitter:title" content="2gist: Come gist." />
     <meta
       name="twitter:description"
-      content="Realtime chat with presence, typing indicators, reactions and more."
+      content="Live chat with presence, typing, reactions and read receipts. Your people. Your gist."
     />
-    <meta name="twitter:image" content="https://ripple-chatz.vercel.app/icon.svg" />
+    <meta name="twitter:image" content="https://ripple-chatz.vercel.app/og-image.png" />
 
-    <title>Ripple — Conversations that flow.</title>
+    <title>2gist: Come gist.</title>
     <script>
       // Apply persisted theme before first paint to avoid a flash.
       ;(function () {
         try {
-          var stored = localStorage.getItem('ripple-theme')
+          var stored = localStorage.getItem('2gist-theme')
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-          var dark = stored ? stored === 'dark' : prefersDark
+          var dark = stored === 'dark' || (stored !== 'light' && prefersDark)
           document.documentElement.classList.toggle('dark', dark)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#0b1a11' : '#e2f5e7')
         } catch (e) {}
       })()
     </script>

@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ThemeProvider } from 'next-themes'
 import { BrowserRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from './AuthProvider'
+import { ThemeProvider } from './ThemeProvider'
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -22,18 +22,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <BrowserRouter>
-      <ThemeProvider
-        attribute="class"
-        defaultTheme="system"
-        enableSystem
-        storageKey="ripple-theme"
-        disableTransitionOnChange
-      >
+      <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <TooltipProvider delayDuration={200}>
               {children}
-              <Toaster position="top-center" richColors closeButton />
+              <Toaster position="top-center" closeButton />
             </TooltipProvider>
           </AuthProvider>
         </QueryClientProvider>

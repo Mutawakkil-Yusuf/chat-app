@@ -1,6 +1,7 @@
+import { useState, type CSSProperties } from 'react'
 import { cn } from 'cn'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { getInitials, hueFromId } from '@/lib/format'
+import { getInitials } from '@/lib/format'
+import { avatarWash } from '@/lib/avatar'
 
 type UserAvatarProps = {
   id: string
@@ -12,6 +13,10 @@ type UserAvatarProps = {
   className?: string
 }
 
+/**
+ * Typographic monogram avatar on a deterministic editorial wash.
+ * Purely decorative: the person's name is always presented alongside it.
+ */
 export function UserAvatar({
   id,
   name,
@@ -21,37 +26,39 @@ export function UserAvatar({
   showPresence = false,
   className,
 }: UserAvatarProps) {
-  const hue = hueFromId(id)
-  const dotSize = Math.max(10, Math.round(size * 0.3))
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+
+  const style = {
+    width: size,
+    height: size,
+    '--avatar-size': `${size}px`,
+  } as CSSProperties
+
+  const showImage = Boolean(avatarUrl) && failedUrl !== avatarUrl
 
   return (
-    <div
-      className={cn('relative shrink-0', className)}
-      style={{ width: size, height: size }}
+    <span
+      className={cn('avatar', avatarWash(id), className)}
+      style={style}
+      aria-hidden="true"
     >
-      <Avatar className="size-full">
-        {avatarUrl ? <AvatarImage src={avatarUrl} alt={name ?? 'User avatar'} /> : null}
-        <AvatarFallback
-          style={{
-            backgroundColor: `oklch(0.6 0.14 ${hue})`,
-            color: 'white',
-            fontSize: Math.max(11, size * 0.36),
-          }}
-          className="font-medium"
-        >
-          {getInitials(name)}
-        </AvatarFallback>
-      </Avatar>
+      {showImage ? (
+        <img
+          src={avatarUrl ?? undefined}
+          alt=""
+          className="avatar-img"
+          loading="lazy"
+          onError={() => setFailedUrl(avatarUrl ?? null)}
+        />
+      ) : (
+        getInitials(name)
+      )}
       {showPresence ? (
         <span
+          className={cn('presence-dot', !online && 'is-offline')}
           title={online ? 'Online' : 'Offline'}
-          className={cn(
-            'absolute right-0 bottom-0 rounded-full ring-2 ring-background',
-            online ? 'bg-emerald-500' : 'bg-muted-foreground/40',
-          )}
-          style={{ width: dotSize, height: dotSize }}
         />
       ) : null}
-    </div>
+    </span>
   )
 }

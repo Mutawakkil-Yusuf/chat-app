@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { formatDayDivider } from '@/lib/format'
 import { MessageItem } from './MessageItem'
+import { TypingIndicator } from './TypingIndicator'
 import type { MemberWithProfile, MessageWithRelations } from '@/types/models'
+import type { TypingEntry } from '@/hooks/useTyping'
 
 type MessageListProps = {
   messages: MessageWithRelations[]
   currentUserId: string
   members: MemberWithProfile[]
+  typingUsers: TypingEntry[]
   loading: boolean
   hasNextPage: boolean
   isFetchingNextPage: boolean
@@ -27,6 +30,7 @@ export function MessageList({
   messages,
   currentUserId,
   members,
+  typingUsers,
   loading,
   hasNextPage,
   isFetchingNextPage,
@@ -36,8 +40,8 @@ export function MessageList({
   onDelete,
   onToggleReaction,
 }: MessageListProps) {
-  const bottomRef = useRef<HTMLDivElement | null>(null)
-  const lastCountRef = useRef(0)
+  const threadRef = useRef<HTMLDivElement | null>(null)
+  const newestRef = useRef<string | null>(null)
 
   const items = useMemo(() => {
     return messages.map((message, index) => {
@@ -53,64 +57,71 @@ export function MessageList({
     })
   }, [messages])
 
+  const newestId = messages.length > 0 ? messages[messages.length - 1].id : null
+
   useEffect(() => {
-    const grew = messages.length > lastCountRef.current
-    lastCountRef.current = messages.length
-    if (grew) {
-      bottomRef.current?.scrollIntoView({ block: 'end' })
+    const previous = newestRef.current
+    newestRef.current = newestId
+    if (!newestId || newestId === previous) return
+
+    const scrollToBottom = () => {
+      const thread = threadRef.current
+      if (thread) thread.scrollTop = thread.scrollHeight
     }
-  }, [messages.length])
 
-  if (loading) {
-    return <div className="flex-1" />
-  }
-
-  if (messages.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
-        No messages yet. Say hello 👋
-      </div>
-    )
-  }
+    if (typeof requestAnimationFrame === 'function') {
+      const frame = requestAnimationFrame(scrollToBottom)
+      return () => cancelAnimationFrame(frame)
+    }
+    scrollToBottom()
+  }, [newestId])
 
   return (
-    <div className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
-      {hasNextPage ? (
-        <div className="flex justify-center pb-2">
-          <button
-            type="button"
-            onClick={onLoadMore}
-            disabled={isFetchingNextPage}
-            className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
-          >
-            {isFetchingNextPage ? 'Loading…' : 'Load earlier messages'}
-          </button>
-        </div>
-      ) : null}
+    <div className="thread" ref={threadRef}>
+      <div className="thread-inner">
+        {loading ? (
+          <p className="thread-loading">Loading messages…</p>
+        ) : messages.length === 0 ? (
+          <p className="thread-empty">No messages yet. Say hello.</p>
+        ) : (
+          <>
+            {hasNextPage ? (
+              <div className="thread-more">
+                <button
+                  type="button"
+                  className="load-more"
+                  onClick={onLoadMore}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? 'Loading earlier messages…' : 'Load earlier messages'}
+                </button>
+              </div>
+            ) : null}
 
-      {items.map(({ message, showDay, showHeader }) => (
-        <div key={message.id}>
-          {showDay ? (
-            <div className="my-3 flex items-center justify-center">
-              <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-medium text-muted-foreground">
-                {formatDayDivider(message.created_at)}
-              </span>
-            </div>
-          ) : null}
-          <MessageItem
-            message={message}
-            currentUserId={currentUserId}
-            members={members}
-            showHeader={showHeader}
-            onReply={onReply}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onToggleReaction={onToggleReaction}
-          />
-        </div>
-      ))}
+            {items.map(({ message, showDay, showHeader }) => (
+              <Fragment key={message.id}>
+                {showDay ? (
+                  <div className="day-rule">
+                    <span>{formatDayDivider(message.created_at)}</span>
+                  </div>
+                ) : null}
+                <MessageItem
+                  message={message}
+                  currentUserId={currentUserId}
+                  members={members}
+                  showHeader={showHeader}
+                  onReply={onReply}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                  onToggleReaction={onToggleReaction}
+                />
+              </Fragment>
+            ))}
+          </>
+        )}
 
-      <div ref={bottomRef} />
+        <TypingIndicator users={typingUsers} members={members} />
+      </div>
     </div>
   )
 }

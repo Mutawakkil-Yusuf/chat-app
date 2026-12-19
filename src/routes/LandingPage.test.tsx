@@ -23,7 +23,7 @@ describe('LandingPage', () => {
     )
 
     expect(
-      screen.getByRole('heading', { name: /conversations that flow/i }),
+      screen.getByRole('heading', { name: /come gist/i }),
     ).toBeInTheDocument()
 
     const ctas = screen.getAllByRole('link', { name: /start chatting/i })

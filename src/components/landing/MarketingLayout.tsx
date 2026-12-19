@@ -4,9 +4,9 @@ import { SiteFooter } from './SiteFooter'
 
 export function MarketingLayout() {
   return (
-    <div className="flex min-h-svh flex-col bg-background">
+    <div className="marketing">
       <SiteHeader />
-      <main className="flex-1">
+      <main>
         <Outlet />
       </main>
       <SiteFooter />

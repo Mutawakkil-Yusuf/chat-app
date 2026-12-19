@@ -1,71 +1,58 @@
-import {
-  CheckCheck,
-  PencilLine,
-  Reply,
-  Search,
-  SmilePlus,
-  Sparkles,
-  UsersRound,
-  Zap,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+export const GITHUB_URL = 'https://github.com/Mutawakkil-Yusuf/chat-app'
 
-type Feature = {
-  icon: LucideIcon
-  title: string
-  description: string
-}
+export type LedgerKey =
+  | 'realtime'
+  | 'presence'
+  | 'reactions'
+  | 'receipts'
+  | 'edit'
+  | 'replies'
+  | 'search'
+  | 'groups'
 
-export const FEATURES: Feature[] = [
+export const FEATURES: { key: LedgerKey; title: string; description: string }[] = [
   {
-    icon: Zap,
+    key: 'realtime',
     title: 'Realtime messaging',
     description:
-      'Messages appear instantly over Supabase Realtime — no polling, no refresh.',
+      'Messages appear the instant they’re sent. No refresh, no polling, no waiting.',
   },
   {
-    icon: Sparkles,
+    key: 'presence',
     title: 'Presence & typing',
-    description:
-      'See who is online and when someone is typing, live in every conversation.',
+    description: 'See who is around, and when someone is in the middle of typing.',
   },
   {
-    icon: SmilePlus,
+    key: 'reactions',
     title: 'Reactions',
-    description: 'React to any message with emoji and see counts update for everyone.',
+    description:
+      'One small stamp on a message. Everyone sees it; nobody gets notified twice.',
   },
   {
-    icon: CheckCheck,
+    key: 'receipts',
     title: 'Read receipts & unread',
-    description: 'Know what has been seen and jump back to unread conversations.',
+    description: 'Know what’s been read, and what’s still waiting for you.',
   },
   {
-    icon: PencilLine,
+    key: 'edit',
     title: 'Edit & delete',
-    description: 'Fix a typo or remove a message — changes sync to everyone instantly.',
+    description: 'Fix a typo or take a message back. The room updates with you.',
   },
   {
-    icon: Reply,
+    key: 'replies',
     title: 'Replies',
-    description: 'Quote a message to keep long threads easy to follow.',
+    description: 'Quote a line to keep a long thread easy to follow.',
   },
   {
-    icon: Search,
+    key: 'search',
     title: 'Search',
-    description: 'Find conversations and messages across all your chats in a keystroke.',
+    description: 'Find a conversation or a half-remembered sentence in a keystroke.',
   },
   {
-    icon: UsersRound,
+    key: 'groups',
     title: 'Groups & DMs',
-    description: 'Create group conversations or one-to-one chats with anyone.',
+    description: 'A quiet one-to-one, or a room for the whole crew.',
   },
 ]
 
-export const TECH_STACK = [
-  { name: 'React 19', href: 'https://react.dev' },
-  { name: 'TypeScript', href: 'https://www.typescriptlang.org' },
-  { name: 'Supabase', href: 'https://supabase.com' },
-  { name: 'Tailwind CSS', href: 'https://tailwindcss.com' },
-  { name: 'shadcn/ui', href: 'https://ui.shadcn.com' },
-  { name: 'Vite', href: 'https://vite.dev' },
-]
+// Stack details live in docs/2GIST-PLAN.md. No logo band on the landing page.

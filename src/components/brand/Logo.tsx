@@ -1,58 +1,57 @@
 import { cn } from 'cn'
 
-export function LogoMark({
-  className,
-  decorative = false,
-}: {
+type LogoMarkProps = {
   className?: string
   decorative?: boolean
-}) {
+}
+
+export function LogoMark({ className, decorative = false }: LogoMarkProps) {
   return (
     <svg
-      viewBox="0 0 32 32"
-      role={decorative ? 'presentation' : 'img'}
+      viewBox="0 0 36 36"
+      role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : 'Ripple'}
-      className={cn('shrink-0', className)}
+      aria-label={decorative ? undefined : '2gist'}
+      className={cn('brand-mark', className)}
     >
-      <defs>
-        <linearGradient id="ripple-mark-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#e8574a" />
-          <stop offset="1" stopColor="#c72f1e" />
-        </linearGradient>
-        <clipPath id="ripple-mark-bubble">
-          <path d="M9 3.5H23A7.5 7.5 0 0 1 30.5 11v7A7.5 7.5 0 0 1 23 25.5h-6l-5.5 5.5v-5.5H9A7.5 7.5 0 0 1 1.5 18v-7A7.5 7.5 0 0 1 9 3.5Z" />
-        </clipPath>
-      </defs>
-      <g clipPath="url(#ripple-mark-bubble)">
-        <path
-          d="M9 3.5H23A7.5 7.5 0 0 1 30.5 11v7A7.5 7.5 0 0 1 23 25.5h-6l-5.5 5.5v-5.5H9A7.5 7.5 0 0 1 1.5 18v-7A7.5 7.5 0 0 1 9 3.5Z"
-          fill="url(#ripple-mark-g)"
-        />
-        <g fill="none" stroke="#ffffff" strokeWidth="1.8">
-          <circle cx="16" cy="14.5" r="5.4" opacity="0.5" />
-          <circle cx="16" cy="14.5" r="9" opacity="0.26" />
-        </g>
-        <circle cx="16" cy="14.5" r="2.4" fill="#ffffff" />
-      </g>
+      <rect
+        x="2"
+        y="2"
+        width="32"
+        height="32"
+        rx="9"
+        fill="var(--accent-solid)"
+        stroke="var(--ink)"
+        strokeWidth="2"
+      />
+      <text
+        x="16.5"
+        y="26.5"
+        textAnchor="middle"
+        fontFamily="'Outfit Variable', sans-serif"
+        fontWeight="900"
+        fontSize="22"
+        fill="#ffffff"
+      >
+        2
+      </text>
+      <circle cx="27.5" cy="8.5" r="3" fill="var(--amber)" stroke="var(--ink)" strokeWidth="1.4" />
     </svg>
   )
 }
 
-export function Logo({
-  className,
-  markClassName,
-  textClassName,
-}: {
+type LogoProps = {
   className?: string
   markClassName?: string
   textClassName?: string
-}) {
+}
+
+export function Logo({ className, markClassName, textClassName }: LogoProps) {
   return (
-    <span className={cn('inline-flex items-center gap-2', className)}>
-      <LogoMark className={cn('size-7', markClassName)} decorative />
-      <span className={cn('text-base font-semibold tracking-tight', textClassName)}>
-        Ripple
+    <span className={cn('brand', className)}>
+      <LogoMark className={markClassName} decorative />
+      <span className={cn('brand-word', textClassName)}>
+        <span className="brand-2">2</span>gist
       </span>
     </span>
   )

@@ -1,6 +1,5 @@
-import { Check } from 'lucide-react'
 import { CtaBand } from '@/components/landing/CtaBand'
-import { FeatureGrid } from '@/components/landing/FeatureGrid'
+import { FeatureLedger } from '@/components/landing/FeatureLedger'
 
 const EXTRAS = [
   'Group conversations and direct messages',
@@ -8,7 +7,7 @@ const EXTRAS = [
   'Emoji reactions on any message',
   'Read receipts and unread badges',
   'Edit, delete and reply to messages',
-  'Full-text search across chats',
+  'Search across all your chats',
   'Automatic dark mode and theme control',
   'Responsive, installable on mobile',
   'Magic-link and Google sign-in',
@@ -18,27 +17,36 @@ const EXTRAS = [
 export function FeaturesPage() {
   return (
     <>
-      <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-4">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-medium text-primary">Features</p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-            Built for real conversations
+      <section className="page-head">
+        <div className="container">
+          <p className="page-kicker">Features</p>
+          <h1 className="page-title">
+            Built for <em>real conversations.</em>
           </h1>
-          <p className="mt-4 text-lg text-pretty text-muted-foreground">
-            Everything Ripple ships with, out of the box.
-          </p>
+          <p className="page-lead">Everything a small circle needs. Nothing it does not.</p>
         </div>
+      </section>
 
-        <FeatureGrid className="mt-12" />
+      <section className="page-section">
+        <div className="container">
+          <div className="page-ledger">
+            <FeatureLedger />
+          </div>
+        </div>
+      </section>
 
-        <div className="mx-auto mt-16 max-w-3xl rounded-2xl border bg-card p-6 sm:p-8">
-          <h2 className="text-xl font-semibold">And the little things</h2>
-          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+      <section className="page-section page-section--ruled">
+        <div className="container extras-grid">
+          <div className="extras-head">
+            <p className="page-kicker">And the little things</p>
+            <h2 className="extras-title">
+              The rest, <em>quietly handled.</em>
+            </h2>
+          </div>
+
+          <ul className="extras-list">
             {EXTRAS.map((item) => (
-              <li key={item} className="flex items-start gap-2 text-sm">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span className="text-muted-foreground">{item}</span>
-              </li>
+              <li key={item}>{item}</li>
             ))}
           </ul>
         </div>

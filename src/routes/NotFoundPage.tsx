@@ -1,14 +1,23 @@
 import { Link } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
 
 export function NotFoundPage() {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-4 text-center">
-      <p className="text-6xl font-bold tracking-tight">404</p>
-      <p className="text-muted-foreground">This page does not exist.</p>
-      <Button asChild>
-        <Link to="/">Back home</Link>
-      </Button>
-    </div>
+    <main className="not-found">
+      <div className="container">
+        <div className="not-found-inner">
+          <p className="not-found-code">404</p>
+          <h1 className="page-title not-found-title">
+            This page does not <em>exist.</em>
+          </h1>
+          <p className="page-lead">
+            The room you’re looking for moved, or it was never here. Head back to the
+            front page and start again.
+          </p>
+          <Link to="/" className="btn btn-ink">
+            Back home
+          </Link>
+        </div>
+      </div>
+    </main>
   )
 }

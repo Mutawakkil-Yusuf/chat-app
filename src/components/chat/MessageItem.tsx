@@ -1,7 +1,5 @@
 import { useMemo } from 'react'
-import { MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from 'lucide-react'
 import { cn } from 'cn'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +22,61 @@ type MessageItemProps = {
   onToggleReaction: (messageId: string, emoji: string, active: boolean) => void
 }
 
+const HeartIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M8 13.2S2.4 9.9 2.4 5.8a2.9 2.9 0 0 1 5.6-1 2.9 2.9 0 0 1 5.6 1c0 4.1-5.6 7.4-5.6 7.4Z" />
+  </svg>
+)
+
+const ReplyIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M6.2 3.2 2.4 7l3.8 3.8" />
+    <path d="M2.6 7h6.1a4.4 4.4 0 0 1 4.4 4.4v1.2" />
+  </svg>
+)
+
+const MoreIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    <circle cx="3.2" cy="8" r="1.2" />
+    <circle cx="8" cy="8" r="1.2" />
+    <circle cx="12.8" cy="8" r="1.2" />
+  </svg>
+)
+
+const CheckIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M1.6 8.7 4.5 11.6 9.6 5.4" />
+    <path d="M7.6 11 8.8 12.2 14.4 5.8" opacity="0.55" />
+  </svg>
+)
+
 export function MessageItem({
   message,
   currentUserId,
@@ -37,6 +90,7 @@ export function MessageItem({
   const isOwn = message.sender_id === currentUserId
   const sender = message.sender
   const senderName = sender?.display_name ?? 'Unknown'
+  const senderId = sender?.id ?? message.sender_id
 
   const groupedReactions = useMemo(() => {
     const map = new Map<string, { count: number; mine: boolean }>()
@@ -48,6 +102,17 @@ export function MessageItem({
     }
     return Array.from(map.entries())
   }, [message.message_reactions, currentUserId])
+
+  const isSeen = useMemo(() => {
+    const others = members.filter((member) => member.user_id !== currentUserId)
+    if (others.length === 0) return false
+    const sentAt = new Date(message.created_at).getTime()
+    return others.every(
+      (member) =>
+        member.last_read_at !== null &&
+        new Date(member.last_read_at).getTime() >= sentAt,
+    )
+  }, [members, currentUserId, message.created_at])
 
   const replySenderName = useMemo(() => {
     if (!message.reply_to) return null
@@ -63,142 +128,141 @@ export function MessageItem({
     onToggleReaction(message.id, emoji, mine)
   }
 
-  return (
-    <div
-      className={cn(
-        'group/message flex gap-2.5 px-2',
-        isOwn ? 'flex-row-reverse' : 'flex-row',
-      )}
-    >
-      <div className="w-9 shrink-0">
-        {showHeader ? (
-          <UserAvatar
-            id={sender?.id ?? message.sender_id}
-            name={senderName}
-            avatarUrl={sender?.avatar_url}
-            size={36}
-          />
-        ) : null}
-      </div>
-
-      <div
-        className={cn('flex max-w-[75%] flex-col', isOwn ? 'items-end' : 'items-start')}
-      >
-        {showHeader ? (
-          <div
-            className={cn(
-              'mb-1 flex items-center gap-2 px-1 text-xs',
-              isOwn && 'flex-row-reverse',
-            )}
+  const stamps =
+    groupedReactions.length > 0 ? (
+      <div className="stamp-row">
+        {groupedReactions.map(([emoji, { count, mine }]) => (
+          <button
+            key={emoji}
+            type="button"
+            className="stamp"
+            aria-pressed={mine}
+            aria-label={`${emoji} ${count}`}
+            onClick={() => toggleEmoji(emoji)}
           >
-            <span className="font-medium text-foreground">
-              {isOwn ? 'You' : senderName}
+            <span className="stamp-emoji" aria-hidden="true">
+              {emoji}
             </span>
-            <span className="text-muted-foreground">
-              {formatMessageTime(message.created_at)}
-            </span>
+            <span>{count}</span>
+          </button>
+        ))}
+      </div>
+    ) : null
+
+  const actions = (
+    <div className="m-actions">
+      <ReactionPicker onPick={toggleEmoji} align={isOwn ? 'end' : 'start'}>
+        <button
+          type="button"
+          className="m-action"
+          aria-label="Add reaction"
+          title="React"
+        >
+          <HeartIcon />
+        </button>
+      </ReactionPicker>
+
+      <button
+        type="button"
+        className="m-action"
+        aria-label="Reply to this message"
+        title="Reply"
+        onClick={() => onReply(message)}
+      >
+        <ReplyIcon />
+      </button>
+
+      {isOwn ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="m-action"
+              aria-label="More actions"
+              title="More"
+            >
+              <MoreIcon />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="menu-paper">
+            <DropdownMenuItem onClick={() => onEdit(message)}>Edit</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => onDelete(message)}>
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </div>
+  )
+
+  if (isOwn) {
+    return (
+      <article className="m-out">
+        <div className="m-out-bubble">
+          {actions}
+          {message.reply_to ? (
+            <p className="reply-quote">
+              <span className="q-name">{replySenderName ?? 'Replying'}</span>
+              <span className="q-text">{message.reply_to.body}</span>
+            </p>
+          ) : null}
+          <div className="ink-card">
+            {message.body}
+            {message.edited_at ? <span className="edited">(edited)</span> : null}
+          </div>
+        </div>
+
+        <div className="m-meta">
+          <span>{formatMessageTime(message.created_at)}</span>
+          <span aria-hidden="true">·</span>
+          <span className={cn('seen', !isSeen && 'is-delivered')}>
+            <CheckIcon />
+            <span>{isSeen ? 'Seen' : 'Delivered'}</span>
+          </span>
+        </div>
+
+        {stamps}
+      </article>
+    )
+  }
+
+  return (
+    <article className="m-in">
+      {showHeader ? (
+        <UserAvatar
+          id={senderId}
+          name={senderName}
+          avatarUrl={sender?.avatar_url}
+          size={36}
+        />
+      ) : (
+        <span className="m-avatar-spacer" aria-hidden="true" />
+      )}
+
+      <div className="m-in-body">
+        {showHeader ? (
+          <div className="m-head">
+            <span className="m-name">{senderName}</span>
+            <span className="m-time">{formatMessageTime(message.created_at)}</span>
           </div>
         ) : null}
 
         {message.reply_to ? (
-          <div
-            className={cn(
-              'mb-1 max-w-full rounded-md border-l-2 bg-muted/60 px-2 py-1 text-xs',
-              isOwn ? 'border-primary/60' : 'border-muted-foreground/40',
-            )}
-          >
-            <span className="font-medium">{replySenderName}</span>
-            <p className="truncate text-muted-foreground">{message.reply_to.body}</p>
-          </div>
+          <p className="reply-quote">
+            <span className="q-name">{replySenderName ?? 'Replying'}</span>
+            <span className="q-text">{message.reply_to.body}</span>
+          </p>
         ) : null}
 
-        <div className={cn('flex items-center gap-1.5', isOwn && 'flex-row-reverse')}>
-          <div
-            className={cn(
-              'rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap',
-              isOwn
-                ? 'rounded-br-sm bg-primary text-primary-foreground'
-                : 'rounded-bl-sm bg-muted text-foreground',
-            )}
-          >
-            {message.body}
-            {message.edited_at ? (
-              <span className="ml-1.5 align-baseline text-[10px] opacity-60">
-                (edited)
-              </span>
-            ) : null}
-          </div>
+        <p className="m-text">
+          {message.body}
+          {message.edited_at ? <span className="edited">(edited)</span> : null}
+        </p>
 
-          <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
-            <ReactionPicker onPick={toggleEmoji} align={isOwn ? 'end' : 'start'}>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Add reaction"
-                className="text-muted-foreground"
-              >
-                <SmilePlus />
-              </Button>
-            </ReactionPicker>
-
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Reply"
-              className="text-muted-foreground"
-              onClick={() => onReply(message)}
-            >
-              <Reply />
-            </Button>
-
-            {isOwn ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="More actions"
-                    className="text-muted-foreground"
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align={isOwn ? 'end' : 'start'}>
-                  <DropdownMenuItem onClick={() => onEdit(message)}>
-                    <Pencil className="size-4" /> Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => onDelete(message)}
-                  >
-                    <Trash2 className="size-4" /> Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
-        </div>
-
-        {groupedReactions.length > 0 ? (
-          <div className={cn('mt-1 flex flex-wrap gap-1', isOwn && 'flex-row-reverse')}>
-            {groupedReactions.map(([emoji, { count, mine }]) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => toggleEmoji(emoji)}
-                className={cn(
-                  'flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors hover:bg-muted',
-                  mine ? 'border-primary/50 bg-primary/10' : 'border-border bg-card',
-                )}
-                aria-label={`${emoji} ${count}`}
-              >
-                <span>{emoji}</span>
-                <span className="text-muted-foreground">{count}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {stamps}
       </div>
-    </div>
+
+      {actions}
+    </article>
   )
 }
