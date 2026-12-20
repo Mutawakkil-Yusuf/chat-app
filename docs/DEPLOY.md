@@ -50,9 +50,9 @@ With the Supabase CLI linked, you can alternatively run `supabase db push`.
 In Dashboard → Authentication:
 
 - **URL configuration**
-  - Site URL: `https://ripple-chatz.vercel.app`.
+  - Site URL: `https://2gist.vercel.app`.
   - Redirect URLs: add `http://localhost:5173/**` and
-    `https://ripple-chatz.vercel.app/**`. The app sends users to `/chats` after
+    `https://2gist.vercel.app/**`. The app sends users to `/chats` after
     sign-in, so the wildcard must cover it. The public routes `/`, `/features`,
     and `/about` need no special configuration.
 - **Email** — magic-link sign-in is enabled by default; no extra setup.

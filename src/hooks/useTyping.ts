@@ -1,51 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '@/lib/api'
+import { useRealtimeEvents } from './useRealtimeEvents'
 
 export type TypingEntry = { userId: string; displayName: string }
 
 const EMPTY_TYPING: TypingEntry[] = []
 
 /**
- * Typing indicators backed by short-lived server signals (6 second expiry).
- * Sends are throttled to one per 2 seconds. Polls while the tab is visible.
+ * Typing indicators from short-lived server signals (6 second expiry),
+ * pushed over the events stream. Sends are throttled to one per 2 seconds.
  */
 export function useTyping(
   conversationId: string | null,
   currentUserId: string | undefined,
 ) {
-  const [typingUsers, setTypingUsers] = useState<TypingEntry[]>([])
+  const [typingUsers, setTypingUsers] = useState<TypingEntry[]>(EMPTY_TYPING)
   const lastSentRef = useRef(0)
 
   useEffect(() => {
     if (!conversationId || !currentUserId) {
       return
     }
-
     let cancelled = false
-    const poll = async () => {
-      try {
-        const data = await apiFetch<{ typing: { user_id: string; display_name: string }[] }>(
-          `/api/conversations/${conversationId}/typing`,
-        )
+    void apiFetch<{ typing: { user_id: string; display_name: string }[] }>(
+      `/api/conversations/${conversationId}/typing`,
+    )
+      .then((data) => {
         if (cancelled) return
         setTypingUsers(
           data.typing.map((t) => ({ userId: t.user_id, displayName: t.display_name })),
         )
-      } catch {
-        if (!cancelled) setTypingUsers([])
-      }
-    }
-
-    void poll()
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void poll()
-    }, 3000)
-
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
-      window.clearInterval(interval)
     }
   }, [conversationId, currentUserId])
+
+  useRealtimeEvents(Boolean(conversationId && currentUserId), (event) => {
+    if (event.type !== 'typing' || !conversationId) return
+    setTypingUsers(event.byConversation?.[conversationId] ?? EMPTY_TYPING)
+  })
 
   const sendTyping = useCallback(
     (displayName: string) => {

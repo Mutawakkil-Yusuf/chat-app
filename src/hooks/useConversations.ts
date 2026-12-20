@@ -1,19 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
+import { useRealtimeEvents } from './useRealtimeEvents'
 import { queryKeys } from '@/lib/query-keys'
 import type { ConversationOverview } from '@/types/models'
 
 export function useConversations(userId: string | undefined) {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const query = useQuery({
     queryKey: queryKeys.conversations(userId ?? 'anonymous'),
     enabled: Boolean(userId),
     queryFn: async (): Promise<ConversationOverview[]> => {
       const data = await apiFetch<{ conversations: ConversationOverview[] }>('/api/conversations')
       return data.conversations.map((c) => ({ ...c, unread_count: Number(c.unread_count) }))
     },
-    // Interim realtime: visible-tab polling until live queries are wired.
-    refetchInterval: () => (document.visibilityState === 'visible' ? 15_000 : false),
+    // Slow fallback only. Live updates arrive over the events stream.
+    refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
+
+  useRealtimeEvents(Boolean(userId), (event) => {
+    if (event.type === 'messages' || event.type === 'members') {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations(userId ?? 'anonymous'),
+      })
+    }
+  })
+
+  return query
 }
 
 export function useStartDirectConversation(userId: string | undefined) {

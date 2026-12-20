@@ -9,6 +9,7 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:4173",
   "http://127.0.0.1:5173",
   "https://ripple-chatz.vercel.app",
+  "https://2gist.vercel.app",
 ];
 const DEFAULT_JWKS_URL =
   "https://ep-weathered-leaf-bhjtwu7z.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth/.well-known/jwks.json";
@@ -96,9 +97,11 @@ async function verifyToken(token) {
 
 async function authUser(request) {
   const header = request.headers.get("authorization") || "";
-  if (!header.startsWith("Bearer ")) return null;
+  const queryToken = new URL(request.url).searchParams.get("token");
+  const token = header.startsWith("Bearer ") ? header.slice(7) : queryToken;
+  if (!token) return null;
   try {
-    const payload = await verifyToken(header.slice(7));
+    const payload = await verifyToken(token);
     const id = payload.sub || payload.id || payload.user_id;
     if (!id) return null;
     return {
@@ -189,6 +192,112 @@ export default {
       const user = await authUser(request);
       if (!user) return err(request, 401, "Sign in required");
       await ensureProfile(user);
+
+      if (path === "/api/events" && request.method === "GET") {
+        const encoder = new TextEncoder();
+        let timer = null;
+        let cancelled = false;
+        let inFlight = false;
+        let lastSentAt = Date.now();
+        let lastMessageAt = new Date(Date.now() - 5000).toISOString();
+        let lastMembersHash = "";
+        let lastTypingHash = "";
+        let lastPresenceHash = "";
+        const stream = new ReadableStream({
+          start(controller) {
+            const send = (payload) => {
+              try {
+                controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\n\n"));
+                lastSentAt = Date.now();
+              } catch {
+                cancelled = true;
+              }
+            };
+            const tick = async () => {
+              if (cancelled || inFlight) return;
+              inFlight = true;
+              try {
+                const rows = await sql(
+                  "select m.conversation_id, m.created_at from public.messages m " +
+                    "join public.conversation_members cm on cm.conversation_id = m.conversation_id " +
+                    "where cm.user_id = $1::uuid and m.created_at > $2::timestamptz order by m.created_at asc limit 100",
+                  [user.id, lastMessageAt],
+                );
+                if (rows.length > 0) {
+                  const ids = [...new Set(rows.map((r) => r.conversation_id))];
+                  lastMessageAt = new Date(Math.max(...rows.map((r) => new Date(r.created_at).getTime()))).toISOString();
+                  send({ type: "messages", conversationIds: ids });
+                }
+                const memberRows = await sql(
+                  "select cm.conversation_id, cm.user_id, cm.last_read_at from public.conversation_members cm " +
+                    "where cm.conversation_id in (select conversation_id from public.conversation_members where user_id = $1::uuid) " +
+                    "order by cm.conversation_id, cm.user_id",
+                  [user.id],
+                );
+                const membersHash = JSON.stringify(memberRows);
+                if (membersHash !== lastMembersHash) {
+                  lastMembersHash = membersHash;
+                  send({ type: "members" });
+                }
+                const typingRows = await sql(
+                  "select ts.conversation_id, ts.user_id, ts.display_name from public.typing_signals ts " +
+                    "join public.conversation_members cm on cm.conversation_id = ts.conversation_id and cm.user_id = $1::uuid " +
+                    "where ts.user_id <> $1::uuid and ts.expires_at > now() order by ts.conversation_id, ts.display_name",
+                  [user.id],
+                );
+                const typingHash = JSON.stringify(typingRows);
+                if (typingHash !== lastTypingHash) {
+                  lastTypingHash = typingHash;
+                  const byConversation = {};
+                  for (const row of typingRows) {
+                    if (!byConversation[row.conversation_id]) byConversation[row.conversation_id] = [];
+                    byConversation[row.conversation_id].push({
+                      userId: row.user_id,
+                      displayName: row.display_name,
+                    });
+                  }
+                  send({ type: "typing", byConversation });
+                }
+                const presenceRows = await sql(
+                  "select p.id, p.last_seen_at from public.profiles p where p.id = $1::uuid or exists (select 1 from public.conversation_members cm1 join public.conversation_members cm2 on cm1.conversation_id = cm2.conversation_id where cm1.user_id = $1::uuid and cm2.user_id = p.id)",
+                  [user.id],
+                );
+                const presenceHash = JSON.stringify(presenceRows);
+                if (presenceHash !== lastPresenceHash) {
+                  lastPresenceHash = presenceHash;
+                  send({ type: "presence", users: presenceRows });
+                }
+                if (Date.now() - lastSentAt > 15000) {
+                  controller.enqueue(encoder.encode(": ping\n\n"));
+                  lastSentAt = Date.now();
+                }
+              } catch {
+                // Transient DB errors should not kill the stream.
+              } finally {
+                inFlight = false;
+              }
+            };
+            send({ type: "ready" });
+            void tick();
+            timer = setInterval(() => void tick(), 2000);
+          },
+          cancel() {
+            cancelled = true;
+            if (timer) clearInterval(timer);
+          },
+        });
+        const origin = request.headers.get("origin") || "";
+        const headers = {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        };
+        if (ALLOWED_ORIGINS.includes(origin)) {
+          headers["Access-Control-Allow-Origin"] = origin;
+          headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+        }
+        return new Response(stream, { headers });
+      }
 
       if (path === "/api/me" && request.method === "GET") {
         const profile = await ensureProfile(user);

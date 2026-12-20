@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
+import { useRealtimeEvents } from './useRealtimeEvents'
 import { queryKeys } from '@/lib/query-keys'
 import type { MessageWithRelations } from '@/types/models'
 
 const PAGE_SIZE = 30
 
 export function useMessages(conversationId: string | null) {
-  return useInfiniteQuery({
+  const queryClient = useQueryClient()
+  const query = useInfiniteQuery({
     queryKey: queryKeys.messages(conversationId ?? 'none'),
     enabled: Boolean(conversationId),
     initialPageParam: null as string | null,
@@ -22,9 +24,19 @@ export function useMessages(conversationId: string | null) {
       lastPage.length === PAGE_SIZE
         ? lastPage[lastPage.length - 1].created_at
         : undefined,
-    // Interim realtime: visible-tab polling until live queries are wired.
-    refetchInterval: () => (document.visibilityState === 'visible' ? 5_000 : false),
+    // Slow fallback only. Live updates arrive over the events stream.
+    refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
+
+  useRealtimeEvents(Boolean(conversationId), (event) => {
+    if (event.type !== 'messages' || !conversationId) return
+    if (event.conversationIds?.includes(conversationId)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.messages(conversationId) })
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] })
+    }
+  })
+
+  return query
 }
 
 function invalidateAll(

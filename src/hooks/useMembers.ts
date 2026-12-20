@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
+import { useRealtimeEvents } from './useRealtimeEvents'
 import { queryKeys } from '@/lib/query-keys'
 import type { MemberWithProfile } from '@/types/models'
 
 export function useMembers(conversationId: string | null) {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const query = useQuery({
     queryKey: queryKeys.members(conversationId ?? 'none'),
     enabled: Boolean(conversationId),
     queryFn: async (): Promise<MemberWithProfile[]> => {
@@ -13,8 +15,15 @@ export function useMembers(conversationId: string | null) {
       )
       return data.members
     },
-    // Interim realtime: visible-tab polling until live queries are wired.
-    // Receipts flip within one poll cycle of a member reading.
-    refetchInterval: () => (document.visibilityState === 'visible' ? 10_000 : false),
+    // Slow fallback only. Receipts flip over the events stream.
+    refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
+
+  useRealtimeEvents(Boolean(conversationId), (event) => {
+    if (event.type === 'members' && conversationId) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.members(conversationId) })
+    }
+  })
+
+  return query
 }

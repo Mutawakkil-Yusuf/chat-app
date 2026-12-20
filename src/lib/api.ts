@@ -1,6 +1,6 @@
 import { authClient } from './neon-auth'
 
-const API_BASE = (
+export const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
   'https://br-long-morning-bhm0y1by-api.compute.c-10.eu-central-1.aws.neon.tech'
 ).replace(/\/$/, '')
@@ -18,7 +18,7 @@ function decodeExp(token: string): number {
   }
 }
 
-async function getToken(): Promise<string> {
+export async function getToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   if (cachedToken && cachedToken.exp > now + 30) return cachedToken.token
   const { data, error } = await authClient.token()
