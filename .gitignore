@@ -31,11 +31,11 @@ dist-ssr
 coverage
 .vite
 
-# Supabase local
-supabase/.temp
-supabase/.branches
+# Function deploy artifacts (built by scripts/deploy-function.mjs)
+server/function/function.zip
+server/function/function.zip.b64
 
-# Worker secrets (never commit)
+# Local secrets (never commit)
 server/.dev.vars
 server/.dev.vars.*
 .neon

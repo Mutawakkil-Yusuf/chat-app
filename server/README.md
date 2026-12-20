@@ -1,80 +1,113 @@
-# 2gist server (Phase B, Neon platform)
+# 2gist server (Neon platform)
 
-Status: Neon project `2gist` (branch `production`, `aws-eu-central-1`) is
-provisioned via the Neon MCP connection. Managed Auth, Realtime, and AI
-Gateway are enabled. `schema.sql` is applied. Function slug `api` is
-deployed with a minimal health handler. The frontend still runs on
-Supabase until the cutover in step 6 below.
+Live chat backend: Neon Postgres, Managed Better Auth (Google + magic link),
+Neon Functions (`api` slug), Neon Realtime live queries, Brevo SMTP for auth
+mail, and Web Push for message notifications. The frontend is a Vite/React
+PWA on Vercel (production: https://2gist.vercel.app).
 
-Platform choice (updated after Neon setup): Neon Functions host the API,
-Managed Better Auth handles login, Neon Realtime serves live queries.
-The earlier Cloudflare Worker / Durable Objects scaffold has been removed.
-The live API is `function/index.mjs`, deployed to the `api` function.
-Managed Auth sends auth mail itself; Brevo is the production custom SMTP
-choice (see step 3). `src/email.ts` is parked reference code for a
-self-managed fallback and is not imported by the function.
+## Layout
 
-## Activate, in order
+- `function/index.mjs` — the whole API. Zero-framework fetch handler:
+  JWT verification against the branch JWKS (WebCrypto), Postgres over Neon's
+  SQL HTTP endpoint, authorization enforced per endpoint before any data
+  access. Persisted-data updates reach clients as sealed Realtime live
+  queries (`/api/live/seal`); the SSE stream (`/api/events`) only carries
+  typing, presence, and reaction-change hints.
+- `schema.sql` — the full Postgres schema as an idempotent snapshot
+  (tables, indexes, helpers, triggers, RPCs). Safe to re-apply.
+- `function/webpush.check.mjs` — offline crypto check (`npm run test:server`).
 
-1. **Neon**: create a project, copy the pooled connection string into
-   `DATABASE_URL` (Worker secret, never in git).
-2. **Better Auth tables**: generate the Drizzle schema (`user`, `session`,
-   `account`, `verification`) with the Better Auth CLI and push it to Neon.
-   Configure `advanced.database.generateId` to return `crypto.randomUUID()`
-   so ids match the text keys in `schema.sql`.
-3. **Better Auth wiring** in `src/index.ts`: mount the auth handler at
-   `/api/auth/*`, Google provider + email OTP (magic link) plugin, and a
-   `databaseHooks.user.create.after` hook that calls
-   `select public.create_profile_for_user($1, $2, $3, $4)`.
-   Configure Brevo as custom SMTP on the Neon Auth branch for production
-mail (shared SMTP works for development codes). `src/email.ts` is parked
-reference code, not part of the live path.
-4. **Schema**: apply `schema.sql` to Neon (psql or the Neon SQL editor).
-   It assumes Better Auth's `user` table already exists.
-5. **Data endpoints** in `src/index.ts`, each checking `is_member` /
-   `is_conversation_owner` / self-ownership in SQL before touching rows:
-   - `GET /api/conversations` → `select * from get_my_conversations($1)`
-   - `POST /api/conversations/direct` → `start_direct_conversation($1, $2)`
-   - `POST /api/conversations/group` → `create_group_conversation($1, $2, $3)`
-   - `GET /api/conversations/:id/messages?before=<iso>&limit=30`
-   - `POST /api/conversations/:id/messages` → insert, then POST the row to
-     the room DO at `/broadcast`
-   - `PATCH /api/messages/:id`, `DELETE /api/messages/:id` (own only, then broadcast)
-   - `POST /api/messages/:id/reactions` (toggle own, then broadcast)
-   - `GET /api/conversations/:id/members`
-   - `POST /api/conversations/:id/read` → update `last_read_at`, broadcast `read`
-   - `GET /api/profiles?search=` and `GET /api/messages?search=`
-     (full-text: `to_tsvector('simple', body) @@ plainto_tsquery('simple', $1)`)
-   - `PATCH /api/profile` (self only)
-6. **Socket route**: replace the 501 in `/api/rooms/:id/socket` with real
-   session validation, then forward the upgrade to the Room DO with the
-   `x-2gist-user` header. Frontend hook swap happens here (fetch + WebSocket
-   behind the existing hook interfaces), then Supabase is removed.
-7. **Cutover**: copy data (profiles without passwords; users sign in again
-   via Google or magic link), deploy the Worker, point the frontend API
-   base at it, keep the previous frontend build as rollback.
+## Deploy the function
 
-## Authorization rules (ported from the old RLS policies)
+Dependencies are not installed by the runtime, so the zip bundles
+`@neon/realtime/server` plus its deps from the repo-root `node_modules`:
+
+```sh
+npm run deploy:fn:build   # writes server/function/function.zip(.b64)
+```
+
+Then deploy with the Neon MCP `deploy_function` tool: slug `api`, runtime
+`nodejs24`, `zip` = contents of `function.zip.b64`, and `environment` as a
+JSON map with these names:
+
+| Variable | Kind | Notes |
+| --- | --- | --- |
+| `NEON_REALTIME_SECRET` | secret | From Neon `get_realtime_secret`; used to seal live queries |
+| `VAPID_PRIVATE_KEY` | secret | Web Push private key (base64url raw P-256 scalar) |
+| `VAPID_PUBLIC_KEY` | plain | Matching public key (also shipped in the frontend) |
+| `VAPID_SUBJECT` | plain | `mailto:` contact for push services |
+| `OWNER_EMAIL` | plain | The only account allowed to read reports/errors and export backups |
+| `STORAGE_ACCESS_KEY_ID` | secret | Neon storage credential token id (S3 access key) |
+| `STORAGE_SECRET_KEY` | secret | Neon storage credential secret |
+| `STORAGE_ENDPOINT` | plain | From `get_storage` (path-style S3 endpoint) |
+| `STORAGE_REGION` | plain | e.g. `eu-central-1` |
+| `STORAGE_BUCKET` | plain | Private bucket, default `2gist-media` |
+
+`DATABASE_URL` is injected by the Function runtime. Verify a deploy with
+`GET /health` (expect `db: true`) and `node scripts/smoke-api.mjs`.
+
+## Apply the schema
+
+`schema.sql` assumes Better Auth's tables exist (Managed Auth creates them).
+Apply the whole file when provisioning a fresh branch, e.g. through the Neon
+MCP `run_sql_transaction` or `psql "$DATABASE_URL" -f server/schema.sql`.
+It is idempotent: tables use `IF NOT EXISTS`, functions `CREATE OR REPLACE`.
+
+## Endpoints
+
+All `/api/*` routes require a Neon Auth bearer token except
+`POST /api/client-errors` (anonymous, capped) and `GET /health`.
+
+- `GET /api/me`, `PATCH /api/profile`, `POST /api/me/heartbeat`
+- `GET /api/conversations`, `POST /api/conversations/direct|group`
+- `GET|POST /api/conversations/:id/messages`, `GET .../members`,
+  `POST .../read`, `GET|POST .../typing`
+- `PATCH|DELETE /api/messages/:id`, `POST /api/messages/:id/reactions`
+- `GET /api/search/users?q=`, `GET /api/search/messages?q=`
+- `GET|POST /api/blocks`, `DELETE /api/blocks/:userId`
+- `POST /api/reports`, `GET|PATCH /api/reports` (owner only)
+- `POST /api/conversations/:id/media?kind=image|audio` (raw body upload),
+  `GET /api/media/:key` (membership-checked download)
+- `POST|DELETE /api/push/subscribe`, `POST /api/push/test`
+- `GET /api/client-errors` (owner only), `GET /api/admin/export` (owner only)
+- `POST /api/live/seal` — seals a live query scoped to the caller
+- `GET /api/events` — SSE: typing, presence, reaction hints
+
+## Authorization rules
 
 - Profiles: readable by signed-in users, writable by self only.
-- Conversations: members only. Metadata updates by owners only.
-- Members: visible to members. Insert: self, or owner adding others.
-  Update/delete: self only.
-- Messages: members only. Insert as self. Edit/delete own only.
-- Reactions: members of the message's room. Insert/delete own only.
+- Conversations: members only. Title/membership changes: group owner only.
+- Messages: members only; insert as self; edit/delete own only.
+  Blocked senders are filtered from fetches/search and cannot send in DMs.
+- Reactions: members of the message's room; insert/delete own only.
+- Rate limits (DB-count based, per user): messages 30/min + 300/hr,
+  reactions 60/min, conversation creates 30/hr, reports 10/hr, blocks 30/hr.
 
-## Environment variables (Worker secrets)
+## Backups
 
-- `DATABASE_URL` — Neon pooled connection string
-- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-- `BREVO_API_KEY` (v3 key from Brevo settings), `BREVO_SENDER_EMAIL`
-  (must be a verified sender in Brevo; use the account email until a 2gist
-  domain is verified), `BREVO_SENDER_NAME` (optional, default `2gist`)
+Two paths:
 
-## Cost on free tiers
+1. `GET /api/admin/export` (owner token) — full JSON dump on demand.
+2. Nightly GitHub Action (`.github/workflows/backup.yml`) running
+   `scripts/backup.mjs`. Inactive until the `DATABASE_URL` repository
+   secret is set (repo Settings → Secrets → Actions). Backups are kept as
+   workflow artifacts for 30 days; the script also prunes client errors
+   older than 30 days after each export.
 
-Neon free (0.5 GB, scale-to-zero), Workers free (100k requests/day),
-Durable Objects free (100k requests/day, 100k row writes/day, SQLite
-backend, hibernation keeps duration near zero for chat). Verify quotas
-at activation time; they change.
+Neon branch point-in-time restore is the safety net for short windows;
+treat the exports as the durable copy.
+
+## Local development
+
+Create `.env.local` (gitignored) in the repo root:
+
+```sh
+VITE_NEON_AUTH_URL=https://<branch>.neonauth.<region>.aws.neon.tech/neondb/auth
+VITE_API_BASE_URL=https://<branch>-api.compute.<region>.aws.neon.tech
+VITE_NEON_REALTIME_URL=https://<branch>.rt.<region>.aws.neon.tech/
+npm run dev
+```
+
+Single-writer note: message bodies are stored readable server-side.
+Ephemeral (auto-delete) rooms are intentionally not implemented yet;
+do not market end-to-end encryption until a real E2EE redesign ships.

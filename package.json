@@ -14,7 +14,9 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:types": "supabase gen types typescript --project-id ycubxxzlzglntwiqhlcl > src/types/database.ts"
+    "test:server": "node server/function/webpush.check.mjs",
+    "deploy:fn:build": "node scripts/deploy-function.mjs",
+    "db:types": "echo Types are hand-maintained in src/types/database.ts against server/schema.sql"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^5.3.1",

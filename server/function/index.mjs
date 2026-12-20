@@ -9,7 +9,6 @@ const ALLOWED_ORIGINS = [
   "http://localhost:5173",
   "http://127.0.0.1:4173",
   "http://127.0.0.1:5173",
-  "https://ripple-chatz.vercel.app",
   "https://2gist.vercel.app",
 ];
 const DEFAULT_JWKS_URL =
@@ -18,7 +17,7 @@ const DEFAULT_ISSUER =
   "https://ep-weathered-leaf-bhjtwu7z.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth";
 
 const MSG_SELECT =
-  "select m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at, " +
+  "select m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at, m.attachment_kind, m.attachment_key, m.attachment_size, " +
   "json_build_object('id', p.id, 'display_name', p.display_name, 'username', p.username, 'avatar_url', p.avatar_url) as sender, " +
   "coalesce((select json_agg(json_build_object('message_id', r.message_id, 'user_id', r.user_id, 'emoji', r.emoji)) from public.message_reactions r where r.message_id = m.id), '[]'::json) as message_reactions, " +
   "case when rm.id is null then null else json_build_object('id', rm.id, 'body', rm.body, 'sender_id', rm.sender_id, 'sender', json_build_object('id', rp.id, 'display_name', rp.display_name)) end as reply_to " +
@@ -370,6 +369,107 @@ async function notifyConversation(conversationId, senderId, senderName, text) {
 
 export const __webpush = { encryptPushPayload, buildVapidJwt };
 
+// ---------------------------------------------------------------------------
+// Media storage: private Neon Object Storage bucket, proxied through here.
+// Uploads are raw request bodies; downloads re-check conversation
+// membership against the message that references the object.
+// ---------------------------------------------------------------------------
+
+const STORAGE = {
+  endpoint: (process.env.STORAGE_ENDPOINT || "").replace(/\/$/, ""),
+  region: process.env.STORAGE_REGION || "eu-central-1",
+  bucket: process.env.STORAGE_BUCKET || "2gist-media",
+  accessKey: process.env.STORAGE_ACCESS_KEY_ID || "",
+  secretKey: process.env.STORAGE_SECRET_KEY || "",
+};
+
+function storageReady() {
+  return Boolean(STORAGE.endpoint && STORAGE.accessKey && STORAGE.secretKey);
+}
+
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hmacBytes(keyBytes, data) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
+  return new Uint8Array(sig);
+}
+
+async function signStorageRequest(method, key, bodyBytes, contentType) {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = bodyBytes ? await sha256Hex(bodyBytes) : "UNSIGNED-PAYLOAD";
+  const headers = {
+    host: new URL(STORAGE.endpoint).host,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+  if (contentType) headers["content-type"] = contentType;
+  const headerKeys = Object.keys(headers).sort();
+  const canonicalHeaders = headerKeys.map((k) => `${k}:${headers[k]}\n`).join("");
+  const signedHeaders = headerKeys.join(";");
+  const canonicalRequest = [
+    method,
+    `/${STORAGE.bucket}/${key}`,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+  const scope = `${dateStamp}/${STORAGE.region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    scope,
+    await sha256Hex(new TextEncoder().encode(canonicalRequest)),
+  ].join("\n");
+  let signingKey = await hmacBytes(
+    new TextEncoder().encode("AWS4" + STORAGE.secretKey),
+    dateStamp,
+  );
+  signingKey = await hmacBytes(signingKey, STORAGE.region);
+  signingKey = await hmacBytes(signingKey, "s3");
+  signingKey = await hmacBytes(signingKey, "aws4_request");
+  const signatureBytes = await hmacBytes(signingKey, stringToSign);
+  const signature = Array.from(signatureBytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return {
+    ...headers,
+    Authorization: `AWS4-HMAC-SHA256 Credential=${STORAGE.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}
+
+async function storagePut(key, bytes, contentType) {
+  const res = await fetch(`${STORAGE.endpoint}/${STORAGE.bucket}/${key}`, {
+    method: "PUT",
+    headers: await signStorageRequest("PUT", key, bytes, contentType),
+    body: bytes,
+  });
+  if (!res.ok) throw new Error(`storage put failed (${res.status})`);
+}
+
+async function storageGet(key) {
+  const res = await fetch(`${STORAGE.endpoint}/${STORAGE.bucket}/${key}`, {
+    method: "GET",
+    headers: await signStorageRequest("GET", key, null, null),
+  });
+  if (!res.ok) return null;
+  return { body: res.body, contentType: res.headers.get("content-type") };
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -395,7 +495,7 @@ export default {
         } catch {
           db = false;
         }
-        return json(request, { ok: true, service: "2gist-api", phase: "api-v4", db });
+        return json(request, { ok: true, service: "2gist-api", phase: "api-v6", db });
       }
 
       // Client error reports are accepted before sign-in so landing-page
@@ -440,11 +540,10 @@ export default {
         let cancelled = false;
         let inFlight = false;
         let lastSentAt = Date.now();
-        let lastMessageAt = new Date(Date.now() - 5000).toISOString();
-        let lastMembersHash = "";
         let lastTypingHash = "";
         let lastPresenceHash = "";
         let lastReactionsHash = "";
+        let tickCount = 0;
         const stream = new ReadableStream({
           start(controller) {
             const send = (payload) => {
@@ -459,28 +558,11 @@ export default {
               if (cancelled || inFlight) return;
               inFlight = true;
               try {
-                const rows = await sql(
-                  "select m.conversation_id, m.created_at from public.messages m " +
-                    "join public.conversation_members cm on cm.conversation_id = m.conversation_id " +
-                    "where cm.user_id = $1::uuid and m.created_at > $2::timestamptz order by m.created_at asc limit 100",
-                  [user.id, lastMessageAt],
-                );
-                if (rows.length > 0) {
-                  const ids = [...new Set(rows.map((r) => r.conversation_id))];
-                  lastMessageAt = new Date(Math.max(...rows.map((r) => new Date(r.created_at).getTime()))).toISOString();
-                  send({ type: "messages", conversationIds: ids });
-                }
-                const memberRows = await sql(
-                  "select cm.conversation_id, cm.user_id, cm.last_read_at from public.conversation_members cm " +
-                    "where cm.conversation_id in (select conversation_id from public.conversation_members where user_id = $1::uuid) " +
-                    "order by cm.conversation_id, cm.user_id",
-                  [user.id],
-                );
-                const membersHash = JSON.stringify(memberRows);
-                if (membersHash !== lastMembersHash) {
-                  lastMembersHash = membersHash;
-                  send({ type: "members" });
-                }
+                // Persisted data (messages, members, reactions) arrives via
+                // sealed live queries. This stream only carries ephemeral
+                // signals, so the tick stays cheap: typing + presence every
+                // cycle, reactions (fallback hint) every third cycle.
+                tickCount += 1;
                 const typingRows = await sql(
                   "select ts.conversation_id, ts.user_id, ts.display_name from public.typing_signals ts " +
                     "join public.conversation_members cm on cm.conversation_id = ts.conversation_id and cm.user_id = $1::uuid " +
@@ -509,17 +591,19 @@ export default {
                   lastPresenceHash = presenceHash;
                   send({ type: "presence", users: presenceRows });
                 }
-                const reactionRows = await sql(
-                  "select r.message_id, r.user_id, r.emoji from public.message_reactions r " +
-                    "join public.messages m on m.id = r.message_id " +
-                    "join public.conversation_members cm on cm.conversation_id = m.conversation_id and cm.user_id = $1::uuid " +
-                    "order by r.message_id, r.user_id, r.emoji limit 2000",
-                  [user.id],
-                );
-                const reactionsHash = JSON.stringify(reactionRows);
-                if (reactionsHash !== lastReactionsHash) {
-                  lastReactionsHash = reactionsHash;
-                  send({ type: "reactions" });
+                if (tickCount % 3 === 0) {
+                  const reactionRows = await sql(
+                    "select r.message_id, r.user_id, r.emoji from public.message_reactions r " +
+                      "join public.messages m on m.id = r.message_id " +
+                      "join public.conversation_members cm on cm.conversation_id = m.conversation_id and cm.user_id = $1::uuid " +
+                      "order by r.message_id, r.user_id, r.emoji limit 2000",
+                    [user.id],
+                  );
+                  const reactionsHash = JSON.stringify(reactionRows);
+                  if (reactionsHash !== lastReactionsHash) {
+                    lastReactionsHash = reactionsHash;
+                    send({ type: "reactions" });
+                  }
                 }
                 if (Date.now() - lastSentAt > 15000) {
                   controller.enqueue(encoder.encode(": ping\n\n"));
@@ -870,7 +954,79 @@ export default {
         return json(request, await realtime.seal({ query }));
       }
 
-      const convMatch = path.match(/^\/api\/conversations\/([^/]+)\/(messages|members|read|typing)$/);
+      const mediaMatch = path.match(/^\/api\/media\/(.+)$/);
+      if (mediaMatch && request.method === "GET") {
+        if (!storageReady()) return err(request, 503, "Media storage is not configured");
+        const key = decodeURIComponent(mediaMatch[1]);
+        const rows = await sql(
+          "select conversation_id from public.messages where attachment_key = $1 limit 1",
+          [key],
+        );
+        if (!rows[0]) return err(request, 404, "Media not found");
+        if (!(await isMember(rows[0].conversation_id, user.id))) {
+          return err(request, 403, "You are not in this conversation");
+        }
+        const object = await storageGet(key);
+        if (!object) return err(request, 404, "Media not found");
+        const origin = request.headers.get("origin") || "";
+        const headers = {
+          "Content-Type": object.contentType || "application/octet-stream",
+          "Cache-Control": "private, max-age=3600",
+        };
+        if (ALLOWED_ORIGINS.includes(origin)) {
+          headers["Access-Control-Allow-Origin"] = origin;
+          headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+        }
+        return new Response(object.body, { headers });
+      }
+
+      const memberMatch = path.match(/^\/api\/conversations\/([^/]+)\/members\/([^/]+)$/);
+      if (memberMatch && request.method === "DELETE") {
+        const conversationId = memberMatch[1];
+        const targetUserId = memberMatch[2];
+        if (!(await isMember(conversationId, user.id))) {
+          return err(request, 403, "You are not in this conversation");
+        }
+        const targetRows = await sql(
+          "select role from public.conversation_members where conversation_id = $1::uuid and user_id = $2::uuid",
+          [conversationId, targetUserId],
+        );
+        if (!targetRows[0]) return err(request, 404, "Member not found");
+        const isSelf = targetUserId === user.id;
+        if (!isSelf) {
+          const ownerRows = await sql("select public.is_conversation_owner($1::uuid, $2::uuid) as ok", [
+            conversationId,
+            user.id,
+          ]);
+          if (!(ownerRows[0] && ownerRows[0].ok === true)) {
+            return err(request, 403, "Only the group owner can remove members");
+          }
+        } else if (targetRows[0].role === "owner") {
+          const countRows = await sql(
+            "select count(*)::int as n from public.conversation_members where conversation_id = $1::uuid",
+            [conversationId],
+          );
+          if (Number(countRows[0]?.n || 0) > 1) {
+            return err(request, 400, "Transfer ownership before leaving this group");
+          }
+        }
+        await sql("delete from public.conversation_members where conversation_id = $1::uuid and user_id = $2::uuid", [
+          conversationId,
+          targetUserId,
+        ]);
+        if (isSelf) {
+          const remaining = await sql(
+            "select count(*)::int as n from public.conversation_members where conversation_id = $1::uuid",
+            [conversationId],
+          );
+          if (Number(remaining[0]?.n || 0) === 0) {
+            await sql("delete from public.conversations where id = $1::uuid", [conversationId]);
+          }
+        }
+        return json(request, { ok: true });
+      }
+
+      const convMatch = path.match(/^\/api\/conversations\/([^/]+)\/(messages|members|read|typing|meta|media)$/);
       if (convMatch) {
         const conversationId = convMatch[1];
         const part = convMatch[2];
@@ -893,6 +1049,120 @@ export default {
             [conversationId, user.id],
           );
           return json(request, { ok: true });
+        }
+        if (part === "meta" && request.method === "PATCH") {
+          const body = await bodyJson(request);
+          const convRows = await sql("select kind from public.conversations where id = $1::uuid", [
+            conversationId,
+          ]);
+          if (!convRows[0] || convRows[0].kind !== "group") {
+            return err(request, 400, "Only groups have editable settings");
+          }
+          const ownerRows = await sql("select public.is_conversation_owner($1::uuid, $2::uuid) as ok", [
+            conversationId,
+            user.id,
+          ]);
+          if (!(ownerRows[0] && ownerRows[0].ok === true)) {
+            return err(request, 403, "Only the group owner can change this");
+          }
+          let updated = false;
+          if (typeof body.title === "string") {
+            const title = body.title.trim();
+            if (!title || title.length > 80) {
+              return err(request, 400, "Title must be 1 to 80 characters");
+            }
+            await sql("update public.conversations set title = $2 where id = $1::uuid", [
+              conversationId,
+              title,
+            ]);
+            updated = true;
+          }
+          if (typeof body.ownerId === "string" && body.ownerId && body.ownerId !== user.id) {
+            const memberRows = await sql(
+              "select 1 as x from public.conversation_members where conversation_id = $1::uuid and user_id = $2::uuid",
+              [conversationId, body.ownerId],
+            );
+            if (!memberRows[0]) return err(request, 400, "The new owner must be in this group");
+            await sql(
+              "update public.conversation_members set role = 'member' where conversation_id = $1::uuid and user_id = $2::uuid",
+              [conversationId, user.id],
+            );
+            await sql(
+              "update public.conversation_members set role = 'owner' where conversation_id = $1::uuid and user_id = $2::uuid",
+              [conversationId, body.ownerId],
+            );
+            updated = true;
+          }
+          if (!updated) return err(request, 400, "Nothing to update");
+          return json(request, { ok: true });
+        }
+        if (part === "members" && request.method === "POST") {
+          const body = await bodyJson(request);
+          const targetUserId = typeof body.userId === "string" ? body.userId : "";
+          if (!targetUserId) return err(request, 400, "userId is required");
+          const ownerRows = await sql("select public.is_conversation_owner($1::uuid, $2::uuid) as ok", [
+            conversationId,
+            user.id,
+          ]);
+          if (!(ownerRows[0] && ownerRows[0].ok === true)) {
+            return err(request, 403, "Only the group owner can add members");
+          }
+          const profileRows = await sql("select 1 as x from public.profiles where id = $1::uuid", [
+            targetUserId,
+          ]);
+          if (!profileRows[0]) return err(request, 404, "User not found");
+          const countRows = await sql(
+            "select count(*)::int as n from public.conversation_members where conversation_id = $1::uuid",
+            [conversationId],
+          );
+          if (Number(countRows[0]?.n || 0) >= 100) return err(request, 400, "This group is full");
+          const inserted = await sql(
+            "insert into public.conversation_members (conversation_id, user_id) values ($1::uuid, $2::uuid) on conflict do nothing returning user_id",
+            [conversationId, targetUserId],
+          );
+          return json(request, { ok: true, alreadyMember: !inserted[0] }, inserted[0] ? 201 : 200);
+        }
+        if (part === "media" && request.method === "POST") {
+          if (!storageReady()) return err(request, 503, "Media storage is not configured");
+          const kind = url.searchParams.get("kind") === "audio" ? "audio" : "image";
+          const contentType = (request.headers.get("content-type") || "")
+            .split(";")[0]
+            .trim()
+            .toLowerCase();
+          const allowed =
+            kind === "image"
+              ? ["image/jpeg", "image/png", "image/webp", "image/gif"]
+              : [
+                  "audio/webm",
+                  "audio/mp4",
+                  "audio/ogg",
+                  "audio/mpeg",
+                  "audio/aac",
+                  "audio/wav",
+                  "audio/x-wav",
+                  "audio/wave",
+                ];
+          if (!allowed.includes(contentType)) {
+            return err(request, 400, "Unsupported media type");
+          }
+          const maxBytes = kind === "image" ? 8 * 1024 * 1024 : 16 * 1024 * 1024;
+          const bytes = new Uint8Array(await request.arrayBuffer());
+          if (bytes.length === 0) return err(request, 400, "Empty file");
+          if (bytes.length > maxBytes) return err(request, 413, "That file is too large");
+          const recentMedia = await countWhere(
+            "select count(*)::int as n from public.messages where sender_id = $1::uuid and attachment_key is not null and created_at > now() - interval '1 hour'",
+            [user.id],
+          );
+          if (recentMedia >= 60) return err(request, 429, "Slow down a moment");
+          const ext = contentType
+            .split("/")[1]
+            .replace("jpeg", "jpg")
+            .replace("x-wav", "wav")
+            .replace("wave", "wav")
+            .split("+")[0];
+          const key = `${conversationId}/${crypto.randomUUID()}.${ext}`;
+          await storagePut(key, bytes, contentType);
+          return json(request, { key, kind, size: bytes.length }, 201);
         }
         if (part === "typing" && request.method === "POST") {
           const body = await bodyJson(request);
@@ -926,7 +1196,23 @@ export default {
         if (part === "messages" && request.method === "POST") {
           const body = await bodyJson(request);
           const text = typeof body.body === "string" ? body.body.trim() : "";
-          if (!text || text.length > 4000) return err(request, 400, "Message must be 1 to 4000 characters");
+          const attachmentKey = typeof body.attachmentKey === "string" ? body.attachmentKey : null;
+          const attachmentKind =
+            body.attachmentKind === "image" || body.attachmentKind === "audio"
+              ? body.attachmentKind
+              : null;
+          if (attachmentKey && !attachmentKind) {
+            return err(request, 400, "attachmentKind is required");
+          }
+          if (!attachmentKey && !text) {
+            return err(request, 400, "Message must have text or an attachment");
+          }
+          if (text.length > 4000) {
+            return err(request, 400, "Message must be 1 to 4000 characters");
+          }
+          if (attachmentKey && !attachmentKey.startsWith(conversationId + "/")) {
+            return err(request, 400, "Attachment does not belong to this conversation");
+          }
           if (await rateLimited(msgRateChecks(user.id))) {
             return err(request, 429, "You are sending too fast. Wait a moment.");
           }
@@ -944,11 +1230,11 @@ export default {
           }
           const replyToId = body.replyToId || null;
           const rows = await sql(
-            "insert into public.messages (conversation_id, sender_id, body, reply_to_id) " +
-              "select $1::uuid, $2::uuid, $3, $4::uuid " +
+            "insert into public.messages (conversation_id, sender_id, body, reply_to_id, attachment_key, attachment_kind) " +
+              "select $1::uuid, $2::uuid, $3, $4::uuid, $5, $6 " +
               "where public.is_member($1::uuid, $2::uuid) and ($4::uuid is null or exists (select 1 from public.messages rm where rm.id = $4::uuid and rm.conversation_id = $1::uuid)) " +
               "returning id",
-            [conversationId, user.id, text, replyToId],
+            [conversationId, user.id, text, replyToId, attachmentKey, attachmentKind],
           );
           if (!rows[0]) return err(request, 403, "You are not in this conversation");
           const message = await getMessageRow(rows[0].id);
@@ -956,7 +1242,7 @@ export default {
             conversationId,
             user.id,
             message && message.sender ? message.sender.display_name : null,
-            text,
+            text || (attachmentKind === "audio" ? "Sent a voice message" : "Sent a photo"),
           );
           return json(request, { message }, 201);
         }

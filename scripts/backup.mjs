@@ -63,6 +63,9 @@ dump.push_subscriptions = await sql(
   "select user_id, created_at, last_seen_at from public.push_subscriptions limit 100000",
 );
 
+// Retention: client error logs older than 30 days are pruned after export.
+await sql("delete from public.client_errors where created_at < now() - interval '30 days'");
+
 const outPath = process.argv[2] || "backup.json";
 mkdirSync(dirname(outPath) || ".", { recursive: true });
 writeFileSync(outPath, JSON.stringify(dump, null, 2));

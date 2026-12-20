@@ -1,5 +1,18 @@
 # 2gist — rebrand, redesign, and backend migration plan
 
+## Status (2026-12-20)
+
+Phase A and Phase B shipped. The backend decision changed mid-flight:
+instead of Cloudflare Worker + Durable Objects, the app runs on Neon —
+Managed Better Auth (Google + magic link over Brevo SMTP), Neon Functions
+API (`server/function/index.mjs`), Neon Realtime live queries for persisted
+data, and an SSE stream for typing/presence/reaction hints. Production:
+https://2gist.vercel.app. Launch basics (blocks, reports, rate limits, Web
+Push, client-error logging, backup export) are live; the nightly backup
+workflow still needs the `DATABASE_URL` GitHub secret to activate.
+Deferred: media sharing, E2EE, ephemeral rooms. The plan below is kept as
+the historical record of decisions and phases.
+
 Decisions locked with the owner:
 - Name: **2gist** (primary domain plan `2gist.chat`, `.ng` to verify at registrar)
 - Tagline: **Come gist.** Subline: **Your people. Your gist.**

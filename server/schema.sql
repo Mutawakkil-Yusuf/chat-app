@@ -3,8 +3,9 @@
 -- profiles.id references neon_auth."user" (id) on Managed Auth (uuid).
 --
 -- There is intentionally no Row Level Security here. The only client with
--- DATABASE_URL is the Cloudflare Worker API, which enforces authorization
--- per endpoint. Rules enforced there (ported from the old RLS policies):
+-- DATABASE_URL is the Neon Function API (server/function/index.mjs), which
+-- enforces authorization per endpoint. Rules enforced there (ported from
+-- the old RLS policies):
 --   profiles:   read by signed-in users, update self only
 --   conversations: members only; metadata updates by owners only
 --   members:    visible to members; insert self, or owner adds others;
@@ -434,3 +435,21 @@ as $$
   ) ou on true
   order by mine.last_message_at desc nulls last;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Media attachments (images and voice notes). Objects live in the private
+-- Neon Object Storage bucket "2gist-media" under {conversation_id}/{uuid};
+-- the Function proxies bytes and checks membership on every read.
+-- Body text may be empty when an attachment is present (enforced in the
+-- Function; the column check only caps length).
+-- ---------------------------------------------------------------------------
+
+alter table public.messages
+  add column if not exists attachment_kind text check (attachment_kind in ('image', 'audio'));
+alter table public.messages
+  add column if not exists attachment_key text;
+alter table public.messages
+  add column if not exists attachment_size int;
+alter table public.messages drop constraint if exists messages_body_check;
+alter table public.messages
+  add constraint messages_body_check check (char_length(body) <= 4000);
