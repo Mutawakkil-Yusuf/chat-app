@@ -3,6 +3,7 @@
 interface ImportMetaEnv {
   readonly VITE_NEON_AUTH_URL?: string
   readonly VITE_API_BASE_URL?: string
+  readonly VITE_NEON_REALTIME_URL?: string
 }
 
 interface ImportMeta {

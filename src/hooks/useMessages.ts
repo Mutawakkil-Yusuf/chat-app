@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
-import { useRealtimeEvents } from './useRealtimeEvents'
+import { useLiveInvalidation } from './useLiveInvalidation'
 import { queryKeys } from '@/lib/query-keys'
 import type { MessageWithRelations } from '@/types/models'
 
@@ -28,12 +28,10 @@ export function useMessages(conversationId: string | null) {
     refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
 
-  useRealtimeEvents(Boolean(conversationId), (event) => {
-    if (event.type !== 'messages' || !conversationId) return
-    if (event.conversationIds?.includes(conversationId)) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.messages(conversationId) })
-      void queryClient.invalidateQueries({ queryKey: ['conversations'] })
-    }
+  useLiveInvalidation(Boolean(conversationId), 'messages', conversationId, () => {
+    if (!conversationId) return
+    void queryClient.invalidateQueries({ queryKey: queryKeys.messages(conversationId) })
+    void queryClient.invalidateQueries({ queryKey: ['conversations'] })
   })
 
   return query

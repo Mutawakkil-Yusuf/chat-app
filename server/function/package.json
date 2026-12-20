@@ -1,0 +1,8 @@
+{
+  "name": "2gist-function",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neon/realtime": "^0.2.3"
+  }
+}

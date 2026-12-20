@@ -11,5 +11,8 @@
     "@cloudflare/workers-types": "^4.20250101.0",
     "typescript": "^5.7.0",
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@neon/realtime": "^0.2.3"
   }
 }

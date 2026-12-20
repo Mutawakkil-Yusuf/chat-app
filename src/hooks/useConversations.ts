@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
-import { useRealtimeEvents } from './useRealtimeEvents'
+import { useLiveInvalidation } from './useLiveInvalidation'
 import { queryKeys } from '@/lib/query-keys'
 import type { ConversationOverview } from '@/types/models'
 
@@ -17,12 +17,10 @@ export function useConversations(userId: string | undefined) {
     refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
 
-  useRealtimeEvents(Boolean(userId), (event) => {
-    if (event.type === 'messages' || event.type === 'members') {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.conversations(userId ?? 'anonymous'),
-      })
-    }
+  useLiveInvalidation(Boolean(userId), 'conversations', null, () => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.conversations(userId ?? 'anonymous'),
+    })
   })
 
   return query

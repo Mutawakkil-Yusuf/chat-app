@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
-import { useRealtimeEvents } from './useRealtimeEvents'
+import { useLiveInvalidation } from './useLiveInvalidation'
 import { queryKeys } from '@/lib/query-keys'
 import type { MemberWithProfile } from '@/types/models'
 
@@ -19,8 +19,8 @@ export function useMembers(conversationId: string | null) {
     refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),
   })
 
-  useRealtimeEvents(Boolean(conversationId), (event) => {
-    if (event.type === 'members' && conversationId) {
+  useLiveInvalidation(Boolean(conversationId), 'members', conversationId, () => {
+    if (conversationId) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.members(conversationId) })
     }
   })

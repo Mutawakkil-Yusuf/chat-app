@@ -1,7 +1,8 @@
 // 2gist API on Neon Functions.
-// Zero dependencies on purpose: Postgres over Neon's SQL HTTP endpoint,
-// JWT verification with WebCrypto against the branch JWKS.
+// Postgres over Neon's SQL HTTP endpoint, JWT verification with WebCrypto
+// against the branch JWKS, live queries sealed with @neon/realtime/server.
 // Authorization is enforced here, per endpoint, before any data access.
+import { createRealtime, rawSql } from "@neon/realtime/server";
 
 const ALLOWED_ORIGINS = [
   "http://localhost:4173",
@@ -25,6 +26,18 @@ const MSG_SELECT =
   "join public.profiles p on p.id = m.sender_id " +
   "left join public.messages rm on rm.id = m.reply_to_id " +
   "left join public.profiles rp on rp.id = rm.sender_id";
+
+function dbNameFromUrl() {
+  try {
+    return new URL(process.env.DATABASE_URL).pathname.slice(1) || "neondb";
+  } catch {
+    return "neondb";
+  }
+}
+
+const realtime = process.env.NEON_REALTIME_SECRET
+  ? createRealtime({ secret: process.env.NEON_REALTIME_SECRET, db: dbNameFromUrl() })
+  : null;
 
 let jwksCache = null;
 
@@ -368,6 +381,40 @@ export default {
           [user.id, typeof body.title === "string" ? body.title : null, memberIds],
         );
         return json(request, { id: rows[0].id }, 201);
+      }
+
+      if (path === "/api/live/seal" && request.method === "POST") {
+        if (!realtime) return err(request, 503, "Realtime is not configured");
+        const body = await bodyJson(request);
+        const kind = body.kind;
+        if (kind === "conversations") {
+          const query = rawSql(
+            "SELECT c.id, c.kind, c.title, c.last_message_at FROM public.conversations c INNER JOIN public.conversation_members cm ON cm.conversation_id = c.id WHERE cm.user_id = $1 ORDER BY c.last_message_at DESC",
+            [user.id],
+          );
+          return json(request, await realtime.seal({ query }));
+        }
+        const conversationId = body.conversationId;
+        if (typeof conversationId !== "string" || !conversationId) {
+          return err(request, 400, "conversationId is required");
+        }
+        if (!(await isMember(conversationId, user.id))) {
+          return err(request, 403, "You are not in this conversation");
+        }
+        const query =
+          kind === "messages"
+            ? rawSql(
+                "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at FROM public.messages m INNER JOIN public.conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = $1 AND m.conversation_id = $2 ORDER BY m.created_at DESC LIMIT 50",
+                [user.id, conversationId],
+              )
+            : kind === "members"
+              ? rawSql(
+                  "SELECT cm.user_id, cm.conversation_id, cm.role, cm.last_read_at FROM public.conversation_members cm WHERE cm.conversation_id = $1 AND EXISTS (SELECT 1 FROM public.conversation_members mine WHERE mine.conversation_id = cm.conversation_id AND mine.user_id = $2)",
+                  [conversationId, user.id],
+                )
+              : null;
+        if (!query) return err(request, 400, "kind must be messages, members, or conversations");
+        return json(request, await realtime.seal({ query }));
       }
 
       const convMatch = path.match(/^\/api\/conversations\/([^/]+)\/(messages|members|read|typing)$/);
