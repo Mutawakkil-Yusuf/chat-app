@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="36" height="36" role="img" aria-label="2gist">
-  <path d="M18 6 H46 a12 12 0 0 1 12 12 V34 a12 12 0 0 1 -12 12 H30 L16 60 V46 H18 a12 12 0 0 1 -12 -12 V18 a12 12 0 0 1 12 -12 Z" fill="#0A1F12"/>
-  <text x="32" y="40" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="900" font-size="30" letter-spacing="-1" fill="#FFFFFF">2g</text>
-  <circle cx="46" cy="20" r="5" fill="#FFB300"/>
+  <g transform="translate(-2.6 -3.6) scale(1.08)">
+    <path d="M18 6 H46 a12 12 0 0 1 12 12 V34 a12 12 0 0 1 -12 12 H30 L16 60 V46 H18 a12 12 0 0 1 -12 -12 V18 a12 12 0 0 1 12 -12 Z" fill="#0A1F12"/>
+    <text x="32" y="40" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="900" font-size="30" letter-spacing="-1" fill="#FFFFFF">2g</text>
+    <circle cx="46" cy="20" r="5" fill="#FFB300"/>
+  </g>
 </svg>
