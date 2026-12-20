@@ -29,8 +29,8 @@ export function NotesSection() {
             The seconds after <em>you hit send.</em>
           </h2>
           <p>
-            Anyone can put a bubble on a screen. 2gist looks after what happens next.
-            Who is around. Who is typing. Whether your message was read.
+            Anyone can put a bubble on a screen. 2gist looks after what happens next. Who
+            is around. Who is typing. Whether your message was read.
           </p>
           <p className="pullquote">“Less feed. More gist.”</p>
           <Link to={appHref} className="text-link">

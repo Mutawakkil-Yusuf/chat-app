@@ -10,8 +10,13 @@ export function useConversations(userId: string | undefined) {
     queryKey: queryKeys.conversations(userId ?? 'anonymous'),
     enabled: Boolean(userId),
     queryFn: async (): Promise<ConversationOverview[]> => {
-      const data = await apiFetch<{ conversations: ConversationOverview[] }>('/api/conversations')
-      return data.conversations.map((c) => ({ ...c, unread_count: Number(c.unread_count) }))
+      const data = await apiFetch<{ conversations: ConversationOverview[] }>(
+        '/api/conversations',
+      )
+      return data.conversations.map((c) => ({
+        ...c,
+        unread_count: Number(c.unread_count),
+      }))
     },
     // Slow fallback only. Live updates arrive over the events stream.
     refetchInterval: () => (document.visibilityState === 'visible' ? 30_000 : false),

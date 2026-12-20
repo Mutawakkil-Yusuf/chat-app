@@ -54,7 +54,7 @@
 }
 
 .primary-nav a::after {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   right: 0;
@@ -71,7 +71,7 @@
 }
 
 .primary-nav a:hover::after,
-.primary-nav a[aria-current="page"]::after {
+.primary-nav a[aria-current='page']::after {
   transform: scaleX(1);
 }
 
@@ -347,7 +347,9 @@
   border-radius: 18px;
   box-shadow: 8px 8px 0 var(--ink);
   padding: clamp(18px, 3vw, 36px);
-  transition: background-color 240ms ease, border-color 240ms ease;
+  transition:
+    background-color 240ms ease,
+    border-color 240ms ease;
 }
 
 /* No inner frame in the C system. One border, one shadow. */
@@ -400,8 +402,6 @@ button.stamp:active {
   transform: scale(0.94);
 }
 
-
-
 /* Live slot: typing ↔ delivered message */
 .live-slot {
   position: relative;
@@ -417,7 +417,9 @@ button.stamp:active {
 .live-final {
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 280ms ease, transform 360ms var(--ease-out);
+  transition:
+    opacity 280ms ease,
+    transform 360ms var(--ease-out);
 }
 
 .typing-line {
@@ -428,7 +430,9 @@ button.stamp:active {
   opacity: 0;
   transform: translateY(5px);
   pointer-events: none;
-  transition: opacity 240ms ease, transform 320ms var(--ease-out);
+  transition:
+    opacity 240ms ease,
+    transform 320ms var(--ease-out);
 }
 
 @keyframes dotBounce {
@@ -445,13 +449,13 @@ button.stamp:active {
 }
 
 /* Phase: typing */
-.spread[data-phase="typing"] .live-final {
+.spread[data-phase='typing'] .live-final {
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
 }
 
-.spread[data-phase="typing"] .typing-line {
+.spread[data-phase='typing'] .typing-line {
   opacity: 1;
   transform: translateY(0);
 }
@@ -532,7 +536,7 @@ button.stamp:active {
 }
 
 .notes-aside .kicker::before {
-  content: "";
+  content: '';
   width: 22px;
   height: 1px;
   background: var(--accent);
@@ -753,7 +757,7 @@ button.stamp:active {
 }
 
 .tech-list li + li::before {
-  content: "·";
+  content: '·';
   margin: 0 11px;
   color: var(--line-strong);
 }
@@ -835,7 +839,9 @@ button.stamp:active {
   color: var(--on-accent);
   padding-bottom: 3px;
   border-bottom: 1px solid color-mix(in srgb, var(--on-accent) 45%, transparent);
-  transition: border-color 160ms ease, opacity 160ms ease;
+  transition:
+    border-color 160ms ease,
+    opacity 160ms ease;
 }
 
 .cta-link svg {

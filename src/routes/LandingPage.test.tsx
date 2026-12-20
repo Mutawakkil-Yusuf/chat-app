@@ -22,9 +22,7 @@ describe('LandingPage', () => {
       </MemoryRouter>,
     )
 
-    expect(
-      screen.getByRole('heading', { name: /come gist/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /come gist/i })).toBeInTheDocument()
 
     const ctas = screen.getAllByRole('link', { name: /start chatting/i })
     expect(ctas.length).toBeGreaterThan(0)

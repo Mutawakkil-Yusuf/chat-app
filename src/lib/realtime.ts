@@ -2,8 +2,6 @@ import { API_BASE, getToken } from './api'
 
 export type RealtimeEvent =
   | { type: 'ready' }
-  | { type: 'messages'; conversationIds?: string[] }
-  | { type: 'members' }
   | { type: 'reactions' }
   | {
       type: 'typing'

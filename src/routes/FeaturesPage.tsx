@@ -23,7 +23,9 @@ export function FeaturesPage() {
           <h1 className="page-title">
             Built for <em>real conversations.</em>
           </h1>
-          <p className="page-lead">Everything a small circle needs. Nothing it does not.</p>
+          <p className="page-lead">
+            Everything a small circle needs. Nothing it does not.
+          </p>
         </div>
       </section>
 

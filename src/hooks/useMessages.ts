@@ -66,26 +66,34 @@ export function useSendMessage(userId: string | undefined) {
       conversationId,
       body,
       replyToId,
+      attachmentKey,
+      attachmentKind,
     }: {
       conversationId: string
       body: string
       replyToId?: string | null
+      attachmentKey?: string | null
+      attachmentKind?: 'image' | 'audio' | null
     }) => {
       if (!userId) throw new Error('Not authenticated')
-      if (!navigator.onLine) {
+      if (!navigator.onLine && !attachmentKey) {
         enqueueOutbox({ conversationId, body: body.trim(), replyToId: replyToId ?? null })
         return { conversationId, queued: true }
       }
       try {
         await apiFetch(`/api/conversations/${conversationId}/messages`, {
           method: 'POST',
-          body: { body: body.trim(), replyToId: replyToId ?? null },
+          body: {
+            body: body.trim(),
+            replyToId: replyToId ?? null,
+            ...(attachmentKey ? { attachmentKey, attachmentKind } : {}),
+          },
         })
         return { conversationId, queued: false }
       } catch (error) {
         // Offline (the fetch itself failed): queue locally and flush when
         // connectivity returns. Server rejections still surface as errors.
-        if (error instanceof TypeError) {
+        if (error instanceof TypeError && !attachmentKey) {
           enqueueOutbox({
             conversationId,
             body: body.trim(),

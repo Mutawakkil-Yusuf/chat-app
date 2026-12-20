@@ -9,6 +9,7 @@ import {
 import { UserAvatar } from '@/components/UserAvatar'
 import { formatMessageTime } from '@/lib/format'
 import { ReactionPicker } from './ReactionPicker'
+import { MediaAttachment } from './MediaAttachment'
 import type { MemberWithProfile, MessageWithRelations } from '@/types/models'
 
 type MessageItemProps = {
@@ -368,6 +369,12 @@ export const MessageItem = memo(function MessageItem({
           <div className="ink-card">
             {message.body}
             {message.edited_at ? <span className="edited">(edited)</span> : null}
+            {message.attachment_key ? (
+              <MediaAttachment
+                kind={message.attachment_kind}
+                mediaKey={message.attachment_key}
+              />
+            ) : null}
           </div>
         </div>
 
@@ -417,6 +424,12 @@ export const MessageItem = memo(function MessageItem({
           {message.body}
           {message.edited_at ? <span className="edited">(edited)</span> : null}
         </p>
+        {message.attachment_key ? (
+          <MediaAttachment
+            kind={message.attachment_kind}
+            mediaKey={message.attachment_key}
+          />
+        ) : null}
 
         {stamps}
       </div>

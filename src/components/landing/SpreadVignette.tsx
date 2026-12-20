@@ -94,11 +94,7 @@ export function SpreadVignette() {
           setPhase('done')
           later(() => {
             setHeartPop(false)
-            if (
-              !pausedRef.current &&
-              inViewRef.current &&
-              !userTookOverRef.current
-            ) {
+            if (!pausedRef.current && inViewRef.current && !userTookOverRef.current) {
               runCycle()
             }
           }, 7000)
@@ -191,14 +187,14 @@ export function SpreadVignette() {
                   <span className="m-name">Juhayfa</span>
                   <span className="m-time">09:41</span>
                 </div>
-                <p className="m-text">Hey, did the new realtime layer ship?</p>
+                <p className="m-text">You saw that gist from yesterday??</p>
               </div>
             </article>
 
             <article className="m-out">
               <div className="m-out-bubble">
                 <div className="ink-card">
-                  Just did. Messages, typing and presence are all live.
+                  I saw it. The whole group chat scattered that night.
                 </div>
               </div>
               <div className="m-meta">
@@ -220,10 +216,10 @@ export function SpreadVignette() {
                 <p className="reply-quote">
                   <span className="q-name">Khaalid</span>
                   <span className="q-text">
-                    Just did. Messages, typing and presence are all live.
+                    I saw it. The whole group chat scattered that night.
                   </span>
                 </p>
-                <p className="m-text">Nice. Reactions working too?</p>
+                <p className="m-text">Nice. React to my message, make I see something.</p>
               </div>
             </article>
 
@@ -271,8 +267,7 @@ export function SpreadVignette() {
                     <span className="m-time">09:43</span>
                   </div>
                   <p className="m-text">
-                    Yep, read receipts are in as well.{' '}
-                    <span className="edited">(edited)</span>
+                    And seen ticks dey show too. <span className="edited">(edited)</span>
                   </p>
                 </div>
               </article>

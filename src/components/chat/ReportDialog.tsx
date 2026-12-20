@@ -60,7 +60,9 @@ export function ReportDialog({ message, onOpenChange }: ReportDialogProps) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Report this message</DialogTitle>
-          <DialogDescription>Reports are private. The sender will not be told.</DialogDescription>
+          <DialogDescription>
+            Reports are private. The sender will not be told.
+          </DialogDescription>
         </DialogHeader>
 
         {message ? (
@@ -71,7 +73,10 @@ export function ReportDialog({ message, onOpenChange }: ReportDialogProps) {
 
         <div className="space-y-2" role="radiogroup" aria-label="Reason">
           {REASONS.map((item) => (
-            <label key={item.value} className="flex cursor-pointer items-center gap-2 text-sm">
+            <label
+              key={item.value}
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
               <input
                 type="radio"
                 name="report-reason"
@@ -100,7 +105,11 @@ export function ReportDialog({ message, onOpenChange }: ReportDialogProps) {
           <Button type="button" variant="ghost" onClick={() => close(false)}>
             Cancel
           </Button>
-          <Button type="button" disabled={createReport.isPending} onClick={() => void submit()}>
+          <Button
+            type="button"
+            disabled={createReport.isPending}
+            onClick={() => void submit()}
+          >
             Report
           </Button>
         </DialogFooter>

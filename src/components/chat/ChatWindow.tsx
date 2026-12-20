@@ -61,12 +61,18 @@ export function ChatWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id, messages.length])
 
-  const handleSend = async (body: string, replyToId: string | null) => {
+  const handleSend = async (
+    body: string,
+    replyToId: string | null,
+    attachment?: { key: string; kind: 'image' | 'audio' } | null,
+  ) => {
     try {
       await sendMessage.mutateAsync({
         conversationId: conversation.id,
         body,
         replyToId,
+        attachmentKey: attachment?.key ?? null,
+        attachmentKind: attachment?.kind ?? null,
       })
       setReplyingTo(null)
       return true
@@ -201,6 +207,7 @@ export function ChatWindow({
         key={editing?.id ?? 'composer'}
         editing={editing}
         replyingTo={replyingTo}
+        conversationId={conversation.id}
         sending={sendMessage.isPending || editMessage.isPending}
         placeholder={isGroup ? 'Write to the group…' : `Write to ${title}…`}
         onSend={handleSend}

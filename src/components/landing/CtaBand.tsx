@@ -39,7 +39,6 @@ export function CtaBand() {
             <ArrowIcon />
           </Link>
         </div>
-
       </div>
     </section>
   )

@@ -138,7 +138,11 @@ export function LoginPage() {
                   </p>
                 ) : null}
               </div>
-              <button type="submit" className="btn btn-ink auth-submit" disabled={isSubmitting}>
+              <button
+                type="submit"
+                className="btn btn-ink auth-submit"
+                disabled={isSubmitting}
+              >
                 <Mail aria-hidden="true" />
                 Email me a sign-in link
               </button>

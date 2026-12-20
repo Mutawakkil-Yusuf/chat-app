@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authClient } from '@/lib/neon-auth'
 import { invalidateTokenCache } from '@/lib/api'
-import { AuthContext, type AppUser, type AuthContextValue, type AuthSession } from './auth-context'
+import {
+  AuthContext,
+  type AppUser,
+  type AuthContextValue,
+  type AuthSession,
+} from './auth-context'
 
 function toAppUser(
-  user: { id: string; email: string; name?: string | null; image?: string | null } | null | undefined,
+  user:
+    | { id: string; email: string; name?: string | null; image?: string | null }
+    | null
+    | undefined,
 ): AppUser | null {
   if (!user) return null
-  return { id: user.id, email: user.email, name: user.name ?? null, image: user.image ?? null }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name ?? null,
+    image: user.image ?? null,
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

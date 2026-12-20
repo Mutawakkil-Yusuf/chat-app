@@ -10,7 +10,9 @@ type PresenceRow = { id: string; last_seen_at: string }
 function toOnlineSet(rows: PresenceRow[]): Set<string> {
   const now = Date.now()
   return new Set(
-    rows.filter((u) => now - new Date(u.last_seen_at).getTime() < ONLINE_WINDOW_MS).map((u) => u.id),
+    rows
+      .filter((u) => now - new Date(u.last_seen_at).getTime() < ONLINE_WINDOW_MS)
+      .map((u) => u.id),
   )
 }
 
@@ -39,7 +41,9 @@ export function useOnlineUsers(currentUserId: string | undefined) {
     const expireTimer = window.setInterval(() => {
       setOnlineUserIds((prev) => {
         const next = toOnlineSet(rowsRef.current)
-        return next.size === prev.size && [...next].every((id) => prev.has(id)) ? prev : next
+        return next.size === prev.size && [...next].every((id) => prev.has(id))
+          ? prev
+          : next
       })
     }, 15_000)
 
