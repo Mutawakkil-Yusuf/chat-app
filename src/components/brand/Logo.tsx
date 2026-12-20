@@ -8,34 +8,29 @@ type LogoMarkProps = {
 export function LogoMark({ className, decorative = false }: LogoMarkProps) {
   return (
     <svg
-      viewBox="0 0 36 36"
+      viewBox="0 0 64 64"
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : '2gist'}
       className={cn('brand-mark', className)}
     >
-      <rect
-        x="2"
-        y="2"
-        width="32"
-        height="32"
-        rx="9"
-        fill="var(--accent-solid)"
-        stroke="var(--ink)"
-        strokeWidth="2"
+      <path
+        d="M18 6 H46 a12 12 0 0 1 12 12 V34 a12 12 0 0 1 -12 12 H30 L16 60 V46 H18 a12 12 0 0 1 -12 -12 V18 a12 12 0 0 1 12 -12 Z"
+        fill="var(--ink)"
       />
       <text
-        x="16.5"
-        y="26.5"
+        x="32"
+        y="40"
         textAnchor="middle"
         fontFamily="'Outfit Variable', sans-serif"
         fontWeight="900"
-        fontSize="22"
+        fontSize="30"
+        letterSpacing="-1"
         fill="#ffffff"
       >
-        2
+        2g
       </text>
-      <circle cx="27.5" cy="8.5" r="3" fill="var(--amber)" stroke="var(--ink)" strokeWidth="1.4" />
+      <circle cx="46" cy="20" r="5" fill="var(--amber)" />
     </svg>
   )
 }

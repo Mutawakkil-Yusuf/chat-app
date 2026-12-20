@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="512" height="512" role="img" aria-label="2gist">
-  <rect width="36" height="36" rx="8" fill="#E2F5E7" />
-  <rect x="8" y="8" width="20" height="20" rx="5.5" fill="#07975A" stroke="#0A1F12" stroke-width="1.6" />
-  <text x="17" y="23" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="900" font-size="13" fill="#FFFFFF">2</text>
-  <circle cx="24.8" cy="11.2" r="1.9" fill="#FFB300" stroke="#0A1F12" stroke-width="1.2" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" role="img" aria-label="2gist">
+  <rect width="64" height="64" rx="14" fill="#E2F5E7"/>
+  <g transform="translate(8 8) scale(0.75)">
+    <path d="M18 6 H46 a12 12 0 0 1 12 12 V34 a12 12 0 0 1 -12 12 H30 L16 60 V46 H18 a12 12 0 0 1 -12 -12 V18 a12 12 0 0 1 12 -12 Z" fill="#0A1F12"/>
+    <text x="32" y="40" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="900" font-size="30" letter-spacing="-1" fill="#FFFFFF">2g</text>
+    <circle cx="46" cy="20" r="5" fill="#FFB300"/>
+  </g>
 </svg>
