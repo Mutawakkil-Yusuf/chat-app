@@ -188,7 +188,7 @@ export function SpreadVignette() {
             <article className="m-in">
               <div className="m-in-body">
                 <div className="m-head">
-                  <span className="m-name">Amara</span>
+                  <span className="m-name">Juhayfa</span>
                   <span className="m-time">09:41</span>
                 </div>
                 <p className="m-text">Hey, did the new realtime layer ship?</p>
@@ -214,11 +214,11 @@ export function SpreadVignette() {
             <article className="m-in">
               <div className="m-in-body">
                 <div className="m-head">
-                  <span className="m-name">Amara</span>
+                  <span className="m-name">Juhayfa</span>
                   <span className="m-time">09:42</span>
                 </div>
                 <p className="reply-quote">
-                  <span className="q-name">Yusuf</span>
+                  <span className="q-name">Khaalid</span>
                   <span className="q-text">
                     Just did. Messages, typing and presence are all live.
                   </span>
@@ -267,7 +267,7 @@ export function SpreadVignette() {
               <article className="m-in live-final">
                 <div className="m-in-body">
                   <div className="m-head">
-                    <span className="m-name">Amara</span>
+                    <span className="m-name">Juhayfa</span>
                     <span className="m-time">09:43</span>
                   </div>
                   <p className="m-text">
@@ -277,14 +277,14 @@ export function SpreadVignette() {
                 </div>
               </article>
               <div className="typing-row typing-line" aria-hidden="true">
-                <span className="avatar avatar-clay">A</span>
+                <span className="avatar avatar-clay">J</span>
                 <span className="typing-copy">
                   <span className="typing-dots">
                     <span />
                     <span />
                     <span />
                   </span>
-                  Amara is typing
+                  Juhayfa is typing
                 </span>
               </div>
             </div>
