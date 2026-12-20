@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
+import { toast } from 'sonner'
+import { enqueueOutbox } from '@/lib/outbox'
 import { useLiveInvalidation } from './useLiveInvalidation'
 import { useRealtimeEvents } from './useRealtimeEvents'
 import { queryKeys } from '@/lib/query-keys'
@@ -57,6 +59,9 @@ function invalidateAll(
 export function useSendMessage(userId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
+    // Run while offline so sends queue locally instead of pausing inside
+    // React Query's offline mutation handling.
+    networkMode: 'always',
     mutationFn: async ({
       conversationId,
       body,
@@ -67,14 +72,34 @@ export function useSendMessage(userId: string | undefined) {
       replyToId?: string | null
     }) => {
       if (!userId) throw new Error('Not authenticated')
-      await apiFetch(`/api/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        body: { body: body.trim(), replyToId: replyToId ?? null },
-      })
-      return conversationId
+      if (!navigator.onLine) {
+        enqueueOutbox({ conversationId, body: body.trim(), replyToId: replyToId ?? null })
+        return { conversationId, queued: true }
+      }
+      try {
+        await apiFetch(`/api/conversations/${conversationId}/messages`, {
+          method: 'POST',
+          body: { body: body.trim(), replyToId: replyToId ?? null },
+        })
+        return { conversationId, queued: false }
+      } catch (error) {
+        // Offline (the fetch itself failed): queue locally and flush when
+        // connectivity returns. Server rejections still surface as errors.
+        if (error instanceof TypeError) {
+          enqueueOutbox({
+            conversationId,
+            body: body.trim(),
+            replyToId: replyToId ?? null,
+          })
+          return { conversationId, queued: true }
+        }
+        throw error
+      }
     },
-    onSuccess: (_data, variables) =>
-      invalidateAll(queryClient, variables.conversationId, userId),
+    onSuccess: (data) => {
+      invalidateAll(queryClient, data.conversationId, userId)
+      if (data.queued) toast.success('No connection. Message queued.')
+    },
   })
 }
 

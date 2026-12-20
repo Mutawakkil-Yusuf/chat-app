@@ -25,6 +25,13 @@ import {
   unsubscribeFromPush,
   type PushState,
 } from '@/lib/push'
+import {
+  canInstall,
+  isIOS,
+  isStandalone,
+  promptInstall,
+  subscribeInstall,
+} from '@/lib/pwa-install'
 import type { Profile } from '@/types/models'
 
 const schema = z.object({
@@ -181,6 +188,7 @@ export function ProfileDialog({
         </form>
 
         <div className="space-y-5 border-t border-border pt-4">
+          <InstallSection />
           <NotificationsSection />
           <BlockedSection userId={userId} />
         </div>
@@ -220,7 +228,9 @@ function NotificationsSection() {
         toast.success('Notifications on')
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not change notifications')
+      toast.error(
+        error instanceof Error ? error.message : 'Could not change notifications',
+      )
       setPushState(await getPushState().catch(() => 'prompt' as PushState))
     } finally {
       setBusy(false)
@@ -285,7 +295,9 @@ function BlockedSection({ userId }: { userId: string }) {
                 avatarUrl={block.avatar_url}
                 size={28}
               />
-              <span className="min-w-0 flex-1 truncate text-sm">{block.display_name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm">
+                {block.display_name}
+              </span>
               <Button
                 type="button"
                 size="sm"
@@ -304,6 +316,42 @@ function BlockedSection({ userId }: { userId: string }) {
           ))}
         </ul>
       )}
+    </div>
+  )
+}
+
+function InstallSection() {
+  const [available, setAvailable] = useState(() => canInstall())
+
+  useEffect(() => subscribeInstall(() => setAvailable(canInstall())), [])
+
+  if (isStandalone()) return null
+  if (!available && !isIOS()) return null
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">Install app</p>
+        {available ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void promptInstall().then((outcome) => {
+                if (outcome === 'accepted') toast.success('Installing 2gist')
+              })
+            }}
+          >
+            Install
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {available
+          ? 'Add 2gist to your home screen for the full app feel.'
+          : 'On iPhone: tap Share, then Add to Home Screen.'}
+      </p>
     </div>
   )
 }

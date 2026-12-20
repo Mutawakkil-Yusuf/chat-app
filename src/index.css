@@ -184,7 +184,10 @@
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+    font-feature-settings:
+      'kern' 1,
+      'liga' 1,
+      'calt' 1;
     transition:
       background-color 240ms ease,
       color 240ms ease;
@@ -206,6 +209,10 @@
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']) {
     cursor: pointer;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
   }
 
   input,

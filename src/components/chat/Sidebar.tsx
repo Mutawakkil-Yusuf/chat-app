@@ -26,6 +26,7 @@ type SidebarProps = {
   onlineUserIds: Set<string>
   loading: boolean
   onSelect: (conversationId: string) => void
+  onMarkRead?: (conversationId: string) => void
   onNewConversation: () => void
   onOpenProfile: () => void
   onSignOut: () => void
@@ -66,6 +67,7 @@ export function Sidebar({
   onlineUserIds,
   loading,
   onSelect,
+  onMarkRead,
   onNewConversation,
   onOpenProfile,
   onSignOut,
@@ -173,6 +175,7 @@ export function Sidebar({
           filter={isSearching ? search : ''}
           loading={loading}
           onSelect={onSelect}
+          onMarkRead={onMarkRead}
         />
 
         {isSearching && messageResults.length > 0 ? (

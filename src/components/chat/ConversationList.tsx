@@ -11,6 +11,7 @@ type ConversationListProps = {
   filter: string
   loading: boolean
   onSelect: (conversationId: string) => void
+  onMarkRead?: (conversationId: string) => void
 }
 
 export function ConversationList({
@@ -21,6 +22,7 @@ export function ConversationList({
   filter,
   loading,
   onSelect,
+  onMarkRead,
 }: ConversationListProps) {
   if (loading) {
     return (
@@ -66,6 +68,7 @@ export function ConversationList({
           active={conversation.id === activeId}
           online={onlineUserIds.has(conversationPresenceId(conversation))}
           onSelect={onSelect}
+          onMarkRead={onMarkRead}
         />
       ))}
     </>

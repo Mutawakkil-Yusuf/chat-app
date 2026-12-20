@@ -21,12 +21,26 @@ function decodeExp(token: string): number {
 export async function getToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   if (cachedToken && cachedToken.exp > now + 30) return cachedToken.token
-  const { data, error } = await authClient.token()
-  if (error || !data?.token) {
-    throw new Error(error?.message || 'Could not get a sign-in token')
+  try {
+    // Fail fast offline instead of hanging on token-refresh retries: fall
+    // back to the still-valid cached token so callers surface a network
+    // error immediately (sends queue locally; queries show their error state).
+    const result = await Promise.race([
+      authClient.token(),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new TypeError('fetch failed')), 3000),
+      ),
+    ])
+    const { data, error } = result
+    if (error || !data?.token) {
+      throw new Error(error?.message || 'Could not get a sign-in token')
+    }
+    cachedToken = { token: data.token, exp: decodeExp(data.token) }
+    return data.token
+  } catch (error) {
+    if (cachedToken && cachedToken.exp > now) return cachedToken.token
+    throw error
   }
-  cachedToken = { token: data.token, exp: decodeExp(data.token) }
-  return data.token
 }
 
 export function invalidateTokenCache() {

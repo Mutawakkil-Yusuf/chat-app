@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sidebar } from '@/components/chat/Sidebar'
 import { ChatWindow } from '@/components/chat/ChatWindow'
 import { NewConversationDialog } from '@/components/chat/NewConversationDialog'
 import { ProfileDialog } from '@/components/profile/ProfileDialog'
 import { useAuth } from '@/providers/auth-context'
-import { useConversations } from '@/hooks/useConversations'
+import { useConversations, useMarkConversationRead } from '@/hooks/useConversations'
 import { useProfile, usePresenceHeartbeat } from '@/hooks/useProfile'
 import { useOnlineUsers } from '@/hooks/useOnlineUsers'
+import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-keys'
+import { flushOutbox } from '@/lib/outbox'
 import { conversationTitle } from '@/lib/conversation'
 
 const BackIcon = () => (
@@ -58,7 +61,8 @@ export function ChatPage() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const { conversationId } = useParams()
-  const [newOpen, setNewOpen] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [newOpen, setNewOpen] = useState(() => searchParams.get('new') === '1')
   const [profileOpen, setProfileOpen] = useState(false)
 
   const userId = user?.id ?? ''
@@ -106,10 +110,47 @@ export function ChatPage() {
   const handleSelect = useCallback((id: string) => navigate(`/chats/${id}`), [navigate])
   const handleBack = useCallback(() => navigate('/chats'), [navigate])
 
+  const markConversationRead = useMarkConversationRead(userId || undefined)
+  const handleMarkRead = useCallback(
+    (id: string) => {
+      markConversationRead.mutate(id)
+    },
+    [markConversationRead],
+  )
+
   const handleSignOut = async () => {
     await signOut()
     navigate('/')
   }
+
+  // App-shortcut deep link: /chats?new=1 opens the dialog on first load
+  // (see the useState initializer); here we just clear the param.
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
+
+  // Flush offline-queued messages on load and whenever connectivity returns.
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    const flush = async () => {
+      const delivered = await flushOutbox()
+      if (cancelled || delivered.length === 0) return
+      for (const cid of delivered) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.messages(cid) })
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(userId) })
+    }
+    void flush()
+    window.addEventListener('online', flush)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', flush)
+    }
+  }, [userId, queryClient])
 
   const handleCreated = (id: string) => {
     setNewOpen(false)
@@ -127,6 +168,7 @@ export function ChatPage() {
           onlineUserIds={onlineUserIds}
           loading={conversationsQuery.isLoading}
           onSelect={handleSelect}
+          onMarkRead={handleMarkRead}
           onNewConversation={() => setNewOpen(true)}
           onOpenProfile={() => setProfileOpen(true)}
           onSignOut={handleSignOut}

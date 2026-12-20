@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { cn } from 'cn'
 import {
   DropdownMenu,
@@ -75,6 +75,14 @@ const CheckIcon = () => (
   </svg>
 )
 
+function vibrate(ms: number) {
+  try {
+    navigator.vibrate?.(ms)
+  } catch {
+    // Haptics are a nice-to-have.
+  }
+}
+
 export const MessageItem = memo(function MessageItem({
   message,
   currentUserId,
@@ -121,10 +129,130 @@ export const MessageItem = memo(function MessageItem({
   }, [message.reply_to, members, currentUserId])
 
   const toggleEmoji = (emoji: string) => {
+    vibrate(8)
     const mine = message.message_reactions.some(
       (reaction) => reaction.user_id === currentUserId && reaction.emoji === emoji,
     )
     onToggleReaction(message.id, emoji, mine)
+  }
+
+  const [menuOpen, setMenuOpen] = useState(false)
+  const articleRef = useRef<HTMLElement | null>(null)
+  const touchRef = useRef<{ startX: number; startY: number; engaged: boolean } | null>(
+    null,
+  )
+  const longPressTimer = useRef<number | null>(null)
+  const longPressedRef = useRef(false)
+  const lastTapRef = useRef(0)
+
+  const clearLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }
+
+  const resetSwipeTransform = () => {
+    const el = articleRef.current
+    if (!el) return
+    el.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+    el.style.transform = ''
+    window.setTimeout(() => {
+      if (articleRef.current) articleRef.current.style.transition = ''
+    }, 220)
+  }
+
+  const onTouchStart = (event: React.TouchEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest('button, a, input, textarea')) return
+    const touch = event.touches[0]
+    if (!touch) return
+    touchRef.current = { startX: touch.clientX, startY: touch.clientY, engaged: false }
+    longPressedRef.current = false
+    clearLongPress()
+    longPressTimer.current = window.setTimeout(() => {
+      longPressedRef.current = true
+      vibrate(12)
+      setMenuOpen(true)
+    }, 450)
+  }
+
+  const onTouchMove = (event: React.TouchEvent<HTMLElement>) => {
+    const state = touchRef.current
+    const el = articleRef.current
+    if (!state || !el) return
+    const touch = event.touches[0]
+    if (!touch) return
+    const dx = touch.clientX - state.startX
+    const dy = touch.clientY - state.startY
+    if (!state.engaged) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        state.engaged = true
+        clearLongPress()
+      } else {
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearLongPress()
+        return
+      }
+    }
+    const dir = isOwn ? -1 : 1
+    const directed = dx * dir
+    const shaped =
+      directed <= 0
+        ? directed * 0.25
+        : directed <= 44
+          ? directed
+          : 44 + (directed - 44) * 0.35
+    const clamped = Math.max(-16, Math.min(84, shaped))
+    el.style.transition = 'none'
+    el.style.transform = `translateX(${dir * clamped}px)`
+  }
+
+  const onTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
+    clearLongPress()
+    const state = touchRef.current
+    const wasLongPress = longPressedRef.current
+    if (state && !state.engaged && !wasLongPress && !isOwn) {
+      const touch = event.changedTouches[0]
+      if (
+        touch &&
+        Math.abs(touch.clientX - state.startX) < 12 &&
+        Math.abs(touch.clientY - state.startY) < 12
+      ) {
+        const now = Date.now()
+        if (now - lastTapRef.current < 320) {
+          lastTapRef.current = 0
+          toggleEmoji('❤️')
+        } else {
+          lastTapRef.current = now
+        }
+      }
+    }
+    if (state?.engaged) {
+      const touch = event.changedTouches[0]
+      const dir = isOwn ? -1 : 1
+      const directed = touch ? (touch.clientX - state.startX) * dir : 0
+      if (directed > 56) {
+        vibrate(10)
+        onReply(message)
+      }
+      resetSwipeTransform()
+    }
+    touchRef.current = null
+  }
+
+  const onTouchCancel = () => {
+    clearLongPress()
+    if (touchRef.current?.engaged) resetSwipeTransform()
+    touchRef.current = null
+  }
+
+  const touchHandlers = {
+    onTouchStart,
+    onTouchMove,
+    onTouchEnd,
+    onTouchCancel,
+    onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
+      if (longPressedRef.current) event.preventDefault()
+    },
   }
 
   const stamps =
@@ -172,7 +300,7 @@ export const MessageItem = memo(function MessageItem({
       </button>
 
       {isOwn ? (
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
@@ -184,6 +312,8 @@ export const MessageItem = memo(function MessageItem({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="menu-paper">
+            <DropdownMenuItem onClick={() => onReply(message)}>Reply</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => toggleEmoji('❤️')}>React</DropdownMenuItem>
             <DropdownMenuItem onClick={() => onEdit(message)}>Edit</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => onDelete(message)}>
               Delete
@@ -191,7 +321,7 @@ export const MessageItem = memo(function MessageItem({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : onReport || onBlockSender ? (
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
@@ -203,6 +333,8 @@ export const MessageItem = memo(function MessageItem({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="menu-paper">
+            <DropdownMenuItem onClick={() => onReply(message)}>Reply</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => toggleEmoji('❤️')}>React</DropdownMenuItem>
             {onReport ? (
               <DropdownMenuItem onClick={() => onReport(message)}>
                 Report message
@@ -224,7 +356,7 @@ export const MessageItem = memo(function MessageItem({
 
   if (isOwn) {
     return (
-      <article className="m-out">
+      <article ref={articleRef} className="m-out" {...touchHandlers}>
         <div className="m-out-bubble">
           {actions}
           {message.reply_to ? (
@@ -254,7 +386,7 @@ export const MessageItem = memo(function MessageItem({
   }
 
   return (
-    <article className="m-in">
+    <article ref={articleRef} className="m-in" {...touchHandlers}>
       {showHeader ? (
         <UserAvatar
           id={senderId}
