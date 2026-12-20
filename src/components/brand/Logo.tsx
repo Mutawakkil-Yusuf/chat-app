@@ -16,7 +16,7 @@ export function LogoMark({ className, decorative = false }: LogoMarkProps) {
     >
       <path
         d="M18 6 H46 a12 12 0 0 1 12 12 V34 a12 12 0 0 1 -12 12 H30 L16 60 V46 H18 a12 12 0 0 1 -12 -12 V18 a12 12 0 0 1 12 -12 Z"
-        fill="var(--ink)"
+        fill="var(--ink-block)"
       />
       <text
         x="32"
@@ -26,7 +26,7 @@ export function LogoMark({ className, decorative = false }: LogoMarkProps) {
         fontWeight="900"
         fontSize="30"
         letterSpacing="-1"
-        fill="#ffffff"
+        fill="var(--ink-block-text)"
       >
         2g
       </text>

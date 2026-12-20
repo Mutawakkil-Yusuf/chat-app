@@ -423,17 +423,34 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
-  background: var(--amber);
-  color: var(--ink-contrast);
-  border: 1.5px solid var(--ink);
+  background: #c81e1e;
+  color: #ffffff;
   font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
   line-height: 1;
+}
+
+.conv.is-unread .conv-name {
+  font-weight: 800;
+}
+
+.conv.is-unread .conv-snippet {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.conv.is-unread .conv-time {
+  color: #c81e1e;
+  font-weight: 700;
+}
+
+.dark .conv.is-unread .conv-time {
+  color: var(--destructive);
 }
 
 .inbox-foot {
@@ -688,6 +705,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }

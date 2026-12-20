@@ -130,7 +130,9 @@ export function ChatHeader({
     : onlineUserIds.has(conversationPresenceId(conversation))
 
   const isTyping = typingUsers.length > 0
-  const onlineMembers = members.filter((member) => onlineUserIds.has(member.user_id)).length
+  const onlineMembers = members.filter((member) =>
+    onlineUserIds.has(member.user_id),
+  ).length
   const lastSeen = formatLastSeen(conversation.other_user_last_seen)
   const lastSeenDetail = otherOnline ? 'here now' : lastSeen.replace(/^Last seen\s+/i, '')
 
@@ -174,7 +176,7 @@ export function ChatHeader({
               {typingLabel(typingUsers)}
             </>
           ) : isGroup ? (
-            `${members.length} member${members.length === 1 ? '' : 's'}`
+            `${onlineMembers} online`
           ) : otherOnline ? (
             <>
               <span className="status-dot" aria-hidden="true" />
@@ -220,7 +222,13 @@ export function ChatHeader({
               <hr />
               <div className="details-row">
                 <span>Status</span>
-                <span>{isGroup ? `${onlineMembers} online` : otherOnline ? 'online' : 'offline'}</span>
+                <span>
+                  {isGroup
+                    ? `${onlineMembers} online`
+                    : otherOnline
+                      ? 'online'
+                      : 'offline'}
+                </span>
               </div>
               <div className="details-row">
                 <span>Last seen</span>

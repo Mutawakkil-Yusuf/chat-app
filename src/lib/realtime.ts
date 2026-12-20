@@ -4,6 +4,7 @@ export type RealtimeEvent =
   | { type: 'ready' }
   | { type: 'messages'; conversationIds?: string[] }
   | { type: 'members' }
+  | { type: 'reactions' }
   | {
       type: 'typing'
       byConversation?: Record<string, { userId: string; displayName: string }[]>
@@ -39,9 +40,7 @@ async function runLoop() {
         while (idx >= 0) {
           const frame = buffer.slice(0, idx)
           buffer = buffer.slice(idx + 2)
-          const dataLine = frame
-            .split('\n')
-            .find((line) => line.startsWith('data:'))
+          const dataLine = frame.split('\n').find((line) => line.startsWith('data:'))
           if (dataLine) {
             try {
               const event = JSON.parse(dataLine.slice(5).trim()) as RealtimeEvent

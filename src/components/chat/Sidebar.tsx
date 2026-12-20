@@ -77,6 +77,10 @@ export function Sidebar({
   const conversationCount = conversations.length
   const accountName = profile?.display_name ?? 'You'
   const messageResults = messageSearch.data ?? []
+  const totalUnread = conversations.reduce(
+    (sum, c) => sum + Number(c.unread_count ?? 0),
+    0,
+  )
 
   return (
     <aside className="inbox" aria-label="Conversations">
@@ -152,7 +156,7 @@ export function Sidebar({
         <span>
           inbox · {conversationCount} conversation{conversationCount === 1 ? '' : 's'}
         </span>
-        <span>realtime</span>
+        <span>{totalUnread > 0 ? `${totalUnread} unread` : 'realtime'}</span>
       </div>
 
       <div

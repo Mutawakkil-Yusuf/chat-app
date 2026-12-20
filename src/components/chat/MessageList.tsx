@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { formatDayDivider } from '@/lib/format'
 import { MessageItem } from './MessageItem'
 import { TypingIndicator } from './TypingIndicator'
@@ -63,6 +63,35 @@ export function MessageList({
 
   const newestId = messages.length > 0 ? messages[messages.length - 1].id : null
 
+  const anchorRef = useRef<{
+    firstId: string | null
+    newestId: string | null
+    height: number
+  }>({
+    firstId: null,
+    newestId: null,
+    height: 0,
+  })
+
+  // When older messages are prepended, keep the same messages under the
+  // viewport instead of jumping to a new scroll position.
+  useLayoutEffect(() => {
+    const thread = threadRef.current
+    if (!thread) return
+    const firstId = items[0]?.message.id ?? null
+    const prev = anchorRef.current
+    const prepended =
+      prev.firstId !== null &&
+      firstId !== prev.firstId &&
+      newestId !== null &&
+      newestId === prev.newestId
+    if (prepended) {
+      const delta = thread.scrollHeight - prev.height
+      if (delta > 0) thread.scrollTop += delta
+    }
+    anchorRef.current = { firstId, newestId, height: thread.scrollHeight }
+  })
+
   useEffect(() => {
     const previous = newestRef.current
     newestRef.current = newestId
@@ -97,7 +126,9 @@ export function MessageList({
                   onClick={onLoadMore}
                   disabled={isFetchingNextPage}
                 >
-                  {isFetchingNextPage ? 'Loading earlier messages…' : 'Load earlier messages'}
+                  {isFetchingNextPage
+                    ? 'Loading earlier messages…'
+                    : 'Load earlier messages'}
                 </button>
               </div>
             ) : null}

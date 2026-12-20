@@ -395,7 +395,7 @@ export default {
         } catch {
           db = false;
         }
-        return json(request, { ok: true, service: "2gist-api", phase: "api-v3", db });
+        return json(request, { ok: true, service: "2gist-api", phase: "api-v4", db });
       }
 
       // Client error reports are accepted before sign-in so landing-page
@@ -444,6 +444,7 @@ export default {
         let lastMembersHash = "";
         let lastTypingHash = "";
         let lastPresenceHash = "";
+        let lastReactionsHash = "";
         const stream = new ReadableStream({
           start(controller) {
             const send = (payload) => {
@@ -507,6 +508,18 @@ export default {
                 if (presenceHash !== lastPresenceHash) {
                   lastPresenceHash = presenceHash;
                   send({ type: "presence", users: presenceRows });
+                }
+                const reactionRows = await sql(
+                  "select r.message_id, r.user_id, r.emoji from public.message_reactions r " +
+                    "join public.messages m on m.id = r.message_id " +
+                    "join public.conversation_members cm on cm.conversation_id = m.conversation_id and cm.user_id = $1::uuid " +
+                    "order by r.message_id, r.user_id, r.emoji limit 2000",
+                  [user.id],
+                );
+                const reactionsHash = JSON.stringify(reactionRows);
+                if (reactionsHash !== lastReactionsHash) {
+                  lastReactionsHash = reactionsHash;
+                  send({ type: "reactions" });
                 }
                 if (Date.now() - lastSentAt > 15000) {
                   controller.enqueue(encoder.encode(": ping\n\n"));
@@ -844,7 +857,7 @@ export default {
         const query =
           kind === "messages"
             ? rawSql(
-                "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at FROM public.messages m INNER JOIN public.conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = $1 AND m.conversation_id = $2 AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE b.blocker_id = $1 AND b.blocked_id = m.sender_id) ORDER BY m.created_at DESC LIMIT 50",
+                "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at, coalesce((SELECT json_agg(json_build_object('message_id', r.message_id, 'user_id', r.user_id, 'emoji', r.emoji) ORDER BY r.created_at, r.user_id, r.emoji) FROM public.message_reactions r WHERE r.message_id = m.id), '[]'::json) AS reactions FROM public.messages m INNER JOIN public.conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = $1 AND m.conversation_id = $2 AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE b.blocker_id = $1 AND b.blocked_id = m.sender_id) ORDER BY m.created_at DESC LIMIT 50",
                 [user.id, conversationId],
               )
             : kind === "members"

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { cn } from 'cn'
 import { UserAvatar } from '@/components/UserAvatar'
 import { formatListTime, getInitials } from '@/lib/format'
@@ -12,7 +13,7 @@ type ConversationItemProps = {
   onSelect: (conversationId: string) => void
 }
 
-export function ConversationItem({
+export const ConversationItem = memo(function ConversationItem({
   conversation,
   currentUserId,
   active,
@@ -30,7 +31,8 @@ export function ConversationItem({
       role="listitem"
       onClick={() => onSelect(conversation.id)}
       aria-current={active ? 'true' : undefined}
-      className={cn('conv', active && 'is-active')}
+      aria-label={unread > 0 ? `${title}, ${unread} unread` : undefined}
+      className={cn('conv', active && 'is-active', unread > 0 && 'is-unread')}
     >
       {isGroup ? (
         <span className="avatar avatar-slate conv-avatar" aria-hidden="true">
@@ -55,7 +57,9 @@ export function ConversationItem({
             <span className="conv-name">{title}</span>
           </span>
           {conversation.last_message_at ? (
-            <span className="conv-time">{formatListTime(conversation.last_message_at)}</span>
+            <span className="conv-time">
+              {formatListTime(conversation.last_message_at)}
+            </span>
           ) : null}
         </span>
         <span className="conv-row">
@@ -67,4 +71,4 @@ export function ConversationItem({
       </span>
     </button>
   )
-}
+})

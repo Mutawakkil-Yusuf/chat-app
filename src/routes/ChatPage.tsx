@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Sidebar } from '@/components/chat/Sidebar'
 import { ChatWindow } from '@/components/chat/ChatWindow'
@@ -67,12 +67,44 @@ export function ChatPage() {
   const onlineUserIds = useOnlineUsers(userId || undefined)
   usePresenceHeartbeat(userId || undefined)
 
-  const conversations = conversationsQuery.data ?? []
+  const conversations = useMemo(
+    () => conversationsQuery.data ?? [],
+    [conversationsQuery.data],
+  )
   const selected = conversations.find((c) => c.id === conversationId) ?? null
   const displayName = profile?.display_name ?? user?.email ?? 'Someone'
 
-  const handleSelect = (id: string) => navigate(`/chats/${id}`)
-  const handleBack = () => navigate('/chats')
+  // Unread total (excluding the open conversation) drives the tab title
+  // and the installed-app badge, like native messengers.
+  useEffect(() => {
+    const total = conversations.reduce(
+      (sum, c) => sum + (c.id === conversationId ? 0 : Number(c.unread_count ?? 0)),
+      0,
+    )
+    document.title = total > 0 ? `(${total}) 2gist: Come gist.` : '2gist: Come gist.'
+    const badge = navigator as unknown as {
+      setAppBadge?: (count: number) => Promise<void>
+      clearAppBadge?: () => Promise<void>
+    }
+    if (total > 0) {
+      void badge.setAppBadge?.(total)?.catch(() => undefined)
+    } else {
+      void badge.clearAppBadge?.()?.catch(() => undefined)
+    }
+  }, [conversations, conversationId])
+
+  useEffect(() => {
+    return () => {
+      document.title = '2gist: Come gist.'
+      const badge = navigator as unknown as {
+        clearAppBadge?: () => Promise<void>
+      }
+      void badge.clearAppBadge?.()?.catch(() => undefined)
+    }
+  }, [])
+
+  const handleSelect = useCallback((id: string) => navigate(`/chats/${id}`), [navigate])
+  const handleBack = useCallback(() => navigate('/chats'), [navigate])
 
   const handleSignOut = async () => {
     await signOut()

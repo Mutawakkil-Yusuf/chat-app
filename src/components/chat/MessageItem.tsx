@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { cn } from 'cn'
 import {
   DropdownMenu,
@@ -53,11 +53,7 @@ const ReplyIcon = () => (
 )
 
 const MoreIcon = () => (
-  <svg
-    viewBox="0 0 16 16"
-    fill="currentColor"
-    aria-hidden="true"
-  >
+  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
     <circle cx="3.2" cy="8" r="1.2" />
     <circle cx="8" cy="8" r="1.2" />
     <circle cx="12.8" cy="8" r="1.2" />
@@ -79,7 +75,7 @@ const CheckIcon = () => (
   </svg>
 )
 
-export function MessageItem({
+export const MessageItem = memo(function MessageItem({
   message,
   currentUserId,
   members,
@@ -113,8 +109,7 @@ export function MessageItem({
     const sentAt = new Date(message.created_at).getTime()
     return others.every(
       (member) =>
-        member.last_read_at !== null &&
-        new Date(member.last_read_at).getTime() >= sentAt,
+        member.last_read_at !== null && new Date(member.last_read_at).getTime() >= sentAt,
     )
   }, [members, currentUserId, message.created_at])
 
@@ -209,10 +204,15 @@ export function MessageItem({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="menu-paper">
             {onReport ? (
-              <DropdownMenuItem onClick={() => onReport(message)}>Report message</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onReport(message)}>
+                Report message
+              </DropdownMenuItem>
             ) : null}
             {onBlockSender ? (
-              <DropdownMenuItem variant="destructive" onClick={() => onBlockSender(message)}>
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onBlockSender(message)}
+              >
                 Block {senderName}
               </DropdownMenuItem>
             ) : null}
@@ -292,4 +292,4 @@ export function MessageItem({
       {actions}
     </article>
   )
-}
+})

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ChatHeader } from './ChatHeader'
 import { MessageList } from './MessageList'
@@ -92,46 +92,71 @@ export function ChatWindow({
     }
   }
 
-  const handleDelete = (message: MessageWithRelations) => {
-    if (!window.confirm('Delete this message?')) return
-    deleteMessage.mutate(
-      { messageId: message.id, conversationId: conversation.id },
-      {
-        onError: () => toast.error('Failed to delete message'),
-        onSuccess: () => {
-          toast.success('Message deleted')
-          setEditing((current) => (current?.id === message.id ? null : current))
-          setReplyingTo((current) => (current?.id === message.id ? null : current))
+  const handleDelete = useCallback(
+    (message: MessageWithRelations) => {
+      if (!window.confirm('Delete this message?')) return
+      deleteMessage.mutate(
+        { messageId: message.id, conversationId: conversation.id },
+        {
+          onError: () => toast.error('Failed to delete message'),
+          onSuccess: () => {
+            toast.success('Message deleted')
+            setEditing((current) => (current?.id === message.id ? null : current))
+            setReplyingTo((current) => (current?.id === message.id ? null : current))
+          },
         },
-      },
-    )
-  }
-
-  const handleToggleReaction = (messageId: string, emoji: string, active: boolean) => {
-    toggleReaction.mutate(
-      { messageId, emoji, active, conversationId: conversation.id },
-      {
-        onError: (error) =>
-          toast.error(error instanceof Error ? error.message : 'Failed to update reaction'),
-      },
-    )
-  }
-
-  const handleBlockSender = (message: MessageWithRelations) => {
-    const name = message.sender?.display_name ?? 'them'
-    if (
-      !window.confirm(
-        `Block ${name}? You will not see their messages, and they cannot message you.`,
       )
-    ) {
-      return
-    }
-    blockUser.mutate(message.sender_id, {
-      onError: (error) =>
-        toast.error(error instanceof Error ? error.message : 'Failed to block'),
-      onSuccess: () => toast.success('Blocked'),
-    })
-  }
+    },
+    [deleteMessage, conversation.id],
+  )
+
+  const handleToggleReaction = useCallback(
+    (messageId: string, emoji: string, active: boolean) => {
+      toggleReaction.mutate(
+        { messageId, emoji, active, conversationId: conversation.id },
+        {
+          onError: (error) =>
+            toast.error(
+              error instanceof Error ? error.message : 'Failed to update reaction',
+            ),
+        },
+      )
+    },
+    [toggleReaction, conversation.id],
+  )
+
+  const handleBlockSender = useCallback(
+    (message: MessageWithRelations) => {
+      const name = message.sender?.display_name ?? 'them'
+      if (
+        !window.confirm(
+          `Block ${name}? You will not see their messages, and they cannot message you.`,
+        )
+      ) {
+        return
+      }
+      blockUser.mutate(message.sender_id, {
+        onError: (error) =>
+          toast.error(error instanceof Error ? error.message : 'Failed to block'),
+        onSuccess: () => toast.success('Blocked'),
+      })
+    },
+    [blockUser],
+  )
+
+  const handleReply = useCallback((message: MessageWithRelations) => {
+    setEditing(null)
+    setReplyingTo(message)
+  }, [])
+
+  const handleEditOpen = useCallback((message: MessageWithRelations) => {
+    setReplyingTo(null)
+    setEditing(message)
+  }, [])
+
+  const handleReportOpen = useCallback((message: MessageWithRelations) => {
+    setReporting(message)
+  }, [])
 
   const replySenderName = replyingTo
     ? replyingTo.sender_id === currentUserId
@@ -164,17 +189,11 @@ export function ChatWindow({
         hasNextPage={Boolean(messagesQuery.hasNextPage)}
         isFetchingNextPage={messagesQuery.isFetchingNextPage}
         onLoadMore={() => void messagesQuery.fetchNextPage()}
-        onReply={(message) => {
-          setEditing(null)
-          setReplyingTo(message)
-        }}
-        onEdit={(message) => {
-          setReplyingTo(null)
-          setEditing(message)
-        }}
+        onReply={handleReply}
+        onEdit={handleEditOpen}
         onDelete={handleDelete}
         onToggleReaction={handleToggleReaction}
-        onReport={(message) => setReporting(message)}
+        onReport={handleReportOpen}
         onBlockSender={handleBlockSender}
       />
 
