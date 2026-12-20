@@ -323,3 +323,114 @@ begin
   return created;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Launch extras (added after first cutover; all idempotent):
+-- blocks, reports, client error log, web-push subscriptions.
+-- The Worker enforces: blocked senders are hidden and cannot DM either
+-- direction; reports are owner-only readable; client_errors accepts
+-- anonymous posts (capped in the Worker).
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.typing_signals (
+  conversation_id uuid not null references public.conversations (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  display_name text not null,
+  expires_at timestamptz not null,
+  updated_at timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+
+create table if not exists public.blocks (
+  blocker_id uuid not null references public.profiles (id) on delete cascade,
+  blocked_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references public.profiles (id) on delete cascade,
+  target_type text not null check (target_type in ('message', 'user')),
+  target_message_id uuid references public.messages (id) on delete cascade,
+  target_user_id uuid references public.profiles (id) on delete cascade,
+  reason text not null check (reason in ('spam', 'harassment', 'threats', 'sexual', 'other')),
+  note text check (char_length(note) <= 500),
+  status text not null default 'open' check (status in ('open', 'reviewed', 'actioned', 'dismissed')),
+  created_at timestamptz not null default now()
+);
+create index if not exists reports_status_created_idx
+  on public.reports (status, created_at desc);
+
+create table if not exists public.client_errors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles (id) on delete set null,
+  message text not null,
+  stack text,
+  url text,
+  created_at timestamptz not null default now()
+);
+create index if not exists client_errors_created_idx
+  on public.client_errors (created_at desc);
+
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx
+  on public.push_subscriptions (user_id);
+create index if not exists message_reactions_user_created_idx
+  on public.message_reactions (user_id, created_at desc);
+
+-- Block-aware conversation list: messages from people I blocked do not
+-- count as unread and never become the list snippet.
+create or replace function public.get_my_conversations(p_user uuid)
+returns table (
+  id uuid, kind public.conversation_kind, title text, last_message_at timestamptz,
+  last_message_body text, last_message_sender_id uuid, last_read_at timestamptz,
+  unread_count bigint, other_user_id uuid, other_user_name text,
+  other_user_avatar text, other_user_last_seen timestamptz, member_ids uuid[]
+)
+language sql stable set search_path = public
+as $$
+  with mine as (
+    select c.id, c.kind, c.title, c.last_message_at, m.last_read_at
+    from public.conversation_members m
+    join public.conversations c on c.id = m.conversation_id
+    where m.user_id = p_user
+  )
+  select
+    mine.id, mine.kind, mine.title, mine.last_message_at,
+    lm.body, lm.sender_id, mine.last_read_at,
+    coalesce((
+      select count(*) from public.messages msg
+      where msg.conversation_id = mine.id
+        and msg.created_at > mine.last_read_at
+        and msg.sender_id <> p_user
+        and not exists (select 1 from public.blocks b where b.blocker_id = p_user and b.blocked_id = msg.sender_id)
+    ), 0),
+    ou.other_user_id, ou.other_user_name, ou.other_user_avatar, ou.other_user_last_seen,
+    (select array_agg(cm.user_id) from public.conversation_members cm where cm.conversation_id = mine.id)
+  from mine
+  left join lateral (
+    select msg.body, msg.sender_id from public.messages msg
+    where msg.conversation_id = mine.id
+      and not exists (select 1 from public.blocks b where b.blocker_id = p_user and b.blocked_id = msg.sender_id)
+    order by msg.created_at desc limit 1
+  ) lm on true
+  left join lateral (
+    select p.id as other_user_id, p.display_name as other_user_name,
+           p.avatar_url as other_user_avatar, p.last_seen_at as other_user_last_seen
+    from public.conversation_members cm2
+    join public.profiles p on p.id = cm2.user_id
+    where cm2.conversation_id = mine.id and cm2.user_id <> p_user
+    limit 1
+  ) ou on true
+  order by mine.last_message_at desc nulls last;
+$$;

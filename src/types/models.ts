@@ -35,6 +35,14 @@ export type MemberWithProfile = {
   profile: PublicProfile | null
 }
 
+export type BlockedProfile = {
+  blocked_id: string
+  created_at: string
+  username: string
+  display_name: string
+  avatar_url: string | null
+}
+
 export type SearchMessageResult = {
   id: string
   conversation_id: string

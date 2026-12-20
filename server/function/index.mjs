@@ -174,6 +174,202 @@ async function getMessageRow(id) {
   return rows[0] || null;
 }
 
+// ---------------------------------------------------------------------------
+// Launch extras helpers: owner gate, DB-count rate limits, blocks, Web Push.
+// ---------------------------------------------------------------------------
+
+const OWNER_EMAIL = (process.env.OWNER_EMAIL || "mutawakkil280@gmail.com").toLowerCase();
+const REPORT_REASONS = ["spam", "harassment", "threats", "sexual", "other"];
+const REPORT_STATUSES = ["open", "reviewed", "actioned", "dismissed"];
+
+function isOwner(user) {
+  return !!user && typeof user.email === "string" && user.email.toLowerCase() === OWNER_EMAIL;
+}
+
+async function countWhere(query, params) {
+  const rows = await sql(query, params);
+  return rows[0] ? Number(rows[0].n || 0) : 0;
+}
+
+// Returns true when any check is at its limit. Counts run before the write.
+async function rateLimited(checks) {
+  for (const c of checks) {
+    if ((await countWhere(c.query, c.params)) >= c.limit) return true;
+  }
+  return false;
+}
+
+const msgRateChecks = (userId) => [
+  {
+    query:
+      "select count(*)::int as n from public.messages where sender_id = $1::uuid and created_at > now() - interval '1 minute'",
+    params: [userId],
+    limit: 30,
+  },
+  {
+    query:
+      "select count(*)::int as n from public.messages where sender_id = $1::uuid and created_at > now() - interval '1 hour'",
+    params: [userId],
+    limit: 300,
+  },
+];
+
+const convRateCheck = (userId) => ({
+  query:
+    "select count(*)::int as n from public.conversations where created_by = $1::uuid and created_at > now() - interval '1 hour'",
+  params: [userId],
+  limit: 30,
+});
+
+async function isBlockedBetween(a, b) {
+  const rows = await sql(
+    "select exists (select 1 from public.blocks where (blocker_id = $1::uuid and blocked_id = $2::uuid) or (blocker_id = $2::uuid and blocked_id = $1::uuid)) as ok",
+    [a, b],
+  );
+  return !!(rows[0] && rows[0].ok === true);
+}
+
+function bytesToB64url(bytes) {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function concatBytes(...parts) {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return out;
+}
+
+async function hmacSha256(keyBytes, dataBytes) {
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, dataBytes));
+}
+
+async function importVapidPrivateKey() {
+  const pub = b64urlToBytes(process.env.VAPID_PUBLIC_KEY || "");
+  const d = b64urlToBytes(process.env.VAPID_PRIVATE_KEY || "");
+  if (pub.length !== 65 || d.length !== 32) return null;
+  const jwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: bytesToB64url(pub.slice(1, 33)),
+    y: bytesToB64url(pub.slice(33, 65)),
+    d: bytesToB64url(d),
+  };
+  return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+
+async function buildVapidJwt(audience, subject) {
+  const key = await importVapidPrivateKey();
+  if (!key) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const enc = new TextEncoder();
+  const header = bytesToB64url(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const payload = bytesToB64url(
+    enc.encode(JSON.stringify({ aud: audience, exp: now + 12 * 3600, sub: subject })),
+  );
+  const sig = new Uint8Array(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(header + "." + payload)),
+  );
+  return header + "." + payload + "." + bytesToB64url(sig);
+}
+
+// RFC 8291 aes128gcm encryption, single record. Exported for offline tests.
+async function encryptPushPayload(payloadText, userPubB64, userAuthB64) {
+  const userPub = b64urlToBytes(userPubB64);
+  const authSecret = b64urlToBytes(userAuthB64);
+  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const responder = await crypto.subtle.importKey(
+    "raw",
+    userPub,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: "ECDH", public: responder }, eph.privateKey, 256),
+  );
+  const ephPub = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+  const prkKey = await hmacSha256(authSecret, shared);
+  const lenU = new Uint8Array(4);
+  new DataView(lenU.buffer).setUint32(0, userPub.length);
+  const lenS = new Uint8Array(4);
+  new DataView(lenS.buffer).setUint32(0, ephPub.length);
+  const context = concatBytes(new TextEncoder().encode("WebPushInfo\0"), lenU, userPub, lenS, ephPub);
+  const ikm = await hmacSha256(prkKey, concatBytes(context, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmacSha256(salt, ikm);
+  const cek = (
+    await hmacSha256(
+      prk,
+      concatBytes(new TextEncoder().encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])),
+    )
+  ).slice(0, 16);
+  const nonce = (
+    await hmacSha256(
+      prk,
+      concatBytes(new TextEncoder().encode("Content-Encoding: nonce\0"), new Uint8Array([1])),
+    )
+  ).slice(0, 12);
+  const plain = concatBytes(new TextEncoder().encode(payloadText), new Uint8Array([2]));
+  const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["encrypt"]);
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, plain));
+  const recSize = new Uint8Array(4);
+  new DataView(recSize.buffer).setUint32(0, 4096);
+  return concatBytes(salt, recSize, new Uint8Array([ephPub.length]), ephPub, cipher);
+}
+
+async function sendPush(sub, payloadObj) {
+  const subject = process.env.VAPID_SUBJECT || "mailto:" + OWNER_EMAIL;
+  const audience = new URL(sub.endpoint).origin;
+  const jwt = await buildVapidJwt(audience, subject);
+  if (!jwt) return 0;
+  const body = await encryptPushPayload(JSON.stringify(payloadObj), sub.p256dh, sub.auth);
+  const res = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: "vapid t=" + jwt + ", k=" + (process.env.VAPID_PUBLIC_KEY || ""),
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/json",
+      TTL: "3600",
+    },
+    body,
+  });
+  if (res.status === 404 || res.status === 410) {
+    await sql("delete from public.push_subscriptions where endpoint = $1", [sub.endpoint]).catch(() => {});
+  }
+  return res.status;
+}
+
+async function notifyConversation(conversationId, senderId, senderName, text) {
+  if (!process.env.VAPID_PRIVATE_KEY || !process.env.VAPID_PUBLIC_KEY) return;
+  try {
+    const subs = await sql(
+      "select ps.endpoint, ps.p256dh, ps.auth from public.push_subscriptions ps " +
+        "join public.conversation_members cm on cm.user_id = ps.user_id " +
+        "where cm.conversation_id = $1::uuid and cm.user_id <> $2::uuid",
+      [conversationId, senderId],
+    );
+    const payload = {
+      title: senderName || "2gist",
+      body: (text || "").slice(0, 120),
+      url: "/chats/" + conversationId,
+      tag: conversationId,
+    };
+    await Promise.allSettled(subs.map((s) => sendPush(s, payload)));
+  } catch {
+    // Push is best effort. The message itself is already saved.
+  }
+}
+
+export const __webpush = { encryptPushPayload, buildVapidJwt };
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -199,7 +395,39 @@ export default {
         } catch {
           db = false;
         }
-        return json(request, { ok: true, service: "2gist-api", phase: "api-v2", db });
+        return json(request, { ok: true, service: "2gist-api", phase: "api-v3", db });
+      }
+
+      // Client error reports are accepted before sign-in so landing-page
+      // crashes are captured too. Payloads are capped and hourly volume
+      // is capped globally; excess reports are dropped with a 201.
+      if (path === "/api/client-errors" && request.method === "POST") {
+        const body = await bodyJson(request);
+        const message = typeof body.message === "string" ? body.message.slice(0, 500) : "";
+        if (!message) return err(request, 400, "message is required");
+        const recent = await countWhere(
+          "select count(*)::int as n from public.client_errors where created_at > now() - interval '1 hour'",
+          [],
+        );
+        if (recent < 600) {
+          let userId = null;
+          try {
+            const maybeUser = await authUser(request);
+            if (maybeUser) userId = maybeUser.id;
+          } catch {
+            // Anonymous report. Fine.
+          }
+          await sql(
+            "insert into public.client_errors (user_id, message, stack, url) values ($1::uuid, $2, $3, $4)",
+            [
+              userId,
+              message,
+              typeof body.stack === "string" ? body.stack.slice(0, 2000) : null,
+              typeof body.url === "string" ? body.url.slice(0, 500) : null,
+            ],
+          );
+        }
+        return json(request, { ok: true }, 201);
       }
 
       const user = await authUser(request);
@@ -331,6 +559,208 @@ export default {
         return json(request, { users: rows });
       }
 
+      if (path === "/api/blocks" && request.method === "GET") {
+        const rows = await sql(
+          "select b.blocked_id, b.created_at, p.username, p.display_name, p.avatar_url " +
+            "from public.blocks b join public.profiles p on p.id = b.blocked_id " +
+            "where b.blocker_id = $1::uuid order by b.created_at desc",
+          [user.id],
+        );
+        return json(request, { blocks: rows });
+      }
+
+      if (path === "/api/blocks" && request.method === "POST") {
+        const body = await bodyJson(request);
+        const targetId = typeof body.userId === "string" ? body.userId : "";
+        if (!targetId || targetId === user.id) return err(request, 400, "Pick someone else to block");
+        if (
+          await rateLimited([
+            {
+              query:
+                "select count(*)::int as n from public.blocks where blocker_id = $1::uuid and created_at > now() - interval '1 hour'",
+              params: [user.id],
+              limit: 30,
+            },
+          ])
+        ) {
+          return err(request, 429, "Slow down a moment");
+        }
+        await sql(
+          "insert into public.blocks (blocker_id, blocked_id) values ($1::uuid, $2::uuid) on conflict do nothing",
+          [user.id, targetId],
+        );
+        return json(request, { ok: true }, 201);
+      }
+
+      const unblockMatch = path.match(/^\/api\/blocks\/([^/]+)$/);
+      if (unblockMatch && request.method === "DELETE") {
+        await sql("delete from public.blocks where blocker_id = $1::uuid and blocked_id = $2::uuid", [
+          user.id,
+          unblockMatch[1],
+        ]);
+        return json(request, { ok: true });
+      }
+
+      if (path === "/api/reports" && request.method === "POST") {
+        const body = await bodyJson(request);
+        const targetType =
+          body.targetType === "message" ? "message" : body.targetType === "user" ? "user" : null;
+        const reason = typeof body.reason === "string" ? body.reason : "";
+        if (!targetType) return err(request, 400, "targetType must be message or user");
+        if (!REPORT_REASONS.includes(reason)) return err(request, 400, "Pick a reason");
+        const note = typeof body.note === "string" ? body.note.slice(0, 500) : null;
+        let messageId = null;
+        let targetUserId = null;
+        if (targetType === "message") {
+          if (typeof body.messageId !== "string" || !body.messageId) {
+            return err(request, 400, "messageId is required");
+          }
+          messageId = body.messageId;
+          const rows = await sql("select sender_id from public.messages where id = $1::uuid", [messageId]);
+          if (!rows[0]) return err(request, 404, "Message not found");
+          targetUserId = rows[0].sender_id;
+          if (targetUserId === user.id) return err(request, 400, "You cannot report your own message");
+        } else {
+          if (typeof body.userId !== "string" || !body.userId) return err(request, 400, "userId is required");
+          targetUserId = body.userId;
+          if (targetUserId === user.id) return err(request, 400, "You cannot report yourself");
+          const rows = await sql("select 1 as x from public.profiles where id = $1::uuid", [targetUserId]);
+          if (!rows[0]) return err(request, 404, "User not found");
+        }
+        if (
+          await rateLimited([
+            {
+              query:
+                "select count(*)::int as n from public.reports where reporter_id = $1::uuid and created_at > now() - interval '1 hour'",
+              params: [user.id],
+              limit: 10,
+            },
+          ])
+        ) {
+          return err(request, 429, "Slow down a moment");
+        }
+        const rows = await sql(
+          "insert into public.reports (reporter_id, target_type, target_message_id, target_user_id, reason, note) " +
+            "values ($1::uuid, $2, $3::uuid, $4::uuid, $5, $6) returning id",
+          [user.id, targetType, messageId, targetUserId, reason, note],
+        );
+        return json(request, { id: rows[0].id }, 201);
+      }
+
+      if (path === "/api/reports" && request.method === "GET") {
+        if (!isOwner(user)) return err(request, 403, "Only the owner can view reports");
+        const rows = await sql(
+          "select r.id, r.target_type, r.target_message_id, r.target_user_id, r.reason, r.note, r.status, r.created_at, " +
+            "json_build_object('id', rp.id, 'display_name', rp.display_name) as reporter, " +
+            "json_build_object('id', tp.id, 'display_name', tp.display_name) as target_user, " +
+            "m.body as message_body from public.reports r " +
+            "join public.profiles rp on rp.id = r.reporter_id " +
+            "left join public.profiles tp on tp.id = r.target_user_id " +
+            "left join public.messages m on m.id = r.target_message_id " +
+            "order by case when r.status = 'open' then 0 else 1 end, r.created_at desc limit 100",
+        );
+        return json(request, { reports: rows });
+      }
+
+      const reportMatch = path.match(/^\/api\/reports\/([^/]+)$/);
+      if (reportMatch && request.method === "PATCH") {
+        if (!isOwner(user)) return err(request, 403, "Only the owner can update reports");
+        const body = await bodyJson(request);
+        const status = typeof body.status === "string" ? body.status : "";
+        if (!REPORT_STATUSES.includes(status)) return err(request, 400, "Bad status");
+        await sql("update public.reports set status = $2 where id = $1::uuid", [reportMatch[1], status]);
+        return json(request, { ok: true });
+      }
+
+      if (path === "/api/push/subscribe" && request.method === "POST") {
+        const body = await bodyJson(request);
+        const endpoint = typeof body.endpoint === "string" ? body.endpoint.slice(0, 1000) : "";
+        const p256dh =
+          body.keys && typeof body.keys.p256dh === "string" ? body.keys.p256dh.slice(0, 200) : "";
+        const auth = body.keys && typeof body.keys.auth === "string" ? body.keys.auth.slice(0, 100) : "";
+        if (!endpoint.startsWith("https://") || !p256dh || !auth) {
+          return err(request, 400, "Bad subscription");
+        }
+        await sql(
+          "insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, last_seen_at) " +
+            "values ($1::uuid, $2, $3, $4, now()) " +
+            "on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, last_seen_at = now()",
+          [user.id, endpoint, p256dh, auth],
+        );
+        return json(request, { ok: true }, 201);
+      }
+
+      if (path === "/api/push/subscribe" && request.method === "DELETE") {
+        const body = await bodyJson(request);
+        const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
+        if (endpoint) {
+          await sql("delete from public.push_subscriptions where endpoint = $1 and user_id = $2::uuid", [
+            endpoint,
+            user.id,
+          ]);
+        }
+        return json(request, { ok: true });
+      }
+
+      if (path === "/api/push/test" && request.method === "POST") {
+        const subs = await sql(
+          "select endpoint, p256dh, auth from public.push_subscriptions where user_id = $1::uuid",
+          [user.id],
+        );
+        if (subs.length === 0) return err(request, 404, "No push subscription on this account yet");
+        const payload = {
+          title: "2gist",
+          body: "Push notifications work. Come gist.",
+          url: "/chats",
+          tag: "push-test",
+        };
+        const results = await Promise.allSettled(subs.map((s) => sendPush(s, payload)));
+        const sent = results.filter(
+          (r) => r.status === "fulfilled" && r.value >= 200 && r.value < 300,
+        ).length;
+        return json(request, { ok: sent > 0, sent });
+      }
+
+      if (path === "/api/admin/export" && request.method === "GET") {
+        if (!isOwner(user)) return err(request, 403, "Only the owner can export data");
+        const dump = { exported_at: new Date().toISOString(), service: "2gist" };
+        const tables = [
+          "profiles",
+          "conversations",
+          "conversation_members",
+          "messages",
+          "message_reactions",
+          "blocks",
+          "reports",
+        ];
+        for (const t of tables) {
+          dump[t] = await sql("select * from public." + t + " limit 100000");
+        }
+        dump.client_errors = await sql(
+          "select id, user_id, message, url, created_at from public.client_errors order by created_at desc limit 500",
+        );
+        const origin = request.headers.get("origin") || "";
+        const headers = {
+          "Content-Type": "application/json",
+          "Content-Disposition": 'attachment; filename="2gist-backup.json"',
+        };
+        if (ALLOWED_ORIGINS.includes(origin)) {
+          headers["Access-Control-Allow-Origin"] = origin;
+          headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+        }
+        return new Response(JSON.stringify(dump), { headers });
+      }
+
+      if (path === "/api/client-errors" && request.method === "GET") {
+        if (!isOwner(user)) return err(request, 403, "Only the owner can view errors");
+        const rows = await sql(
+          "select e.id, e.user_id, e.message, e.stack, e.url, e.created_at, p.display_name as user_name " +
+            "from public.client_errors e left join public.profiles p on p.id = e.user_id " +
+            "order by e.created_at desc limit 50",
+        );
+        return json(request, { errors: rows });
+      }
+
       if (path === "/api/profile" && request.method === "PATCH") {
         const body = await bodyJson(request);
         const sets = [];
@@ -365,6 +795,13 @@ export default {
       if (path === "/api/conversations/direct" && request.method === "POST") {
         const body = await bodyJson(request);
         if (!body.otherUserId) return err(request, 400, "otherUserId is required");
+        if (body.otherUserId === user.id) return err(request, 400, "Pick someone else");
+        if (await isBlockedBetween(user.id, body.otherUserId)) {
+          return err(request, 403, "You can't message this person right now");
+        }
+        if (await rateLimited([convRateCheck(user.id)])) {
+          return err(request, 429, "Slow down a moment");
+        }
         const rows = await sql("select public.start_direct_conversation($1::uuid, $2::uuid) as id", [
           user.id,
           body.otherUserId,
@@ -376,6 +813,9 @@ export default {
         const body = await bodyJson(request);
         const memberIds = Array.isArray(body.memberIds) ? body.memberIds : [];
         if (memberIds.length > 50) return err(request, 400, "Too many members");
+        if (await rateLimited([convRateCheck(user.id)])) {
+          return err(request, 429, "Slow down a moment");
+        }
         const rows = await sql(
           "select public.create_group_conversation($1::uuid, $2, $3::uuid[]) as id",
           [user.id, typeof body.title === "string" ? body.title : null, memberIds],
@@ -404,7 +844,7 @@ export default {
         const query =
           kind === "messages"
             ? rawSql(
-                "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at FROM public.messages m INNER JOIN public.conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = $1 AND m.conversation_id = $2 ORDER BY m.created_at DESC LIMIT 50",
+                "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.reply_to_id, m.edited_at, m.created_at FROM public.messages m INNER JOIN public.conversation_members cm ON cm.conversation_id = m.conversation_id WHERE cm.user_id = $1 AND m.conversation_id = $2 AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE b.blocker_id = $1 AND b.blocked_id = m.sender_id) ORDER BY m.created_at DESC LIMIT 50",
                 [user.id, conversationId],
               )
             : kind === "members"
@@ -464,8 +904,9 @@ export default {
           const rows = await sql(
             MSG_SELECT +
               " where m.conversation_id = $1::uuid and ($2::timestamptz is null or m.created_at < $2::timestamptz) " +
+              "and not exists (select 1 from public.blocks b where b.blocker_id = $4::uuid and b.blocked_id = m.sender_id) " +
               "order by m.created_at desc limit $3::int",
-            [conversationId, before, limit],
+            [conversationId, before, limit, user.id],
           );
           return json(request, { messages: rows });
         }
@@ -473,6 +914,21 @@ export default {
           const body = await bodyJson(request);
           const text = typeof body.body === "string" ? body.body.trim() : "";
           if (!text || text.length > 4000) return err(request, 400, "Message must be 1 to 4000 characters");
+          if (await rateLimited(msgRateChecks(user.id))) {
+            return err(request, 429, "You are sending too fast. Wait a moment.");
+          }
+          const convRows = await sql("select kind from public.conversations where id = $1::uuid", [
+            conversationId,
+          ]);
+          if (convRows[0] && convRows[0].kind === "direct") {
+            const otherRows = await sql(
+              "select cm.user_id from public.conversation_members cm where cm.conversation_id = $1::uuid and cm.user_id <> $2::uuid limit 1",
+              [conversationId, user.id],
+            );
+            if (otherRows[0] && (await isBlockedBetween(user.id, otherRows[0].user_id))) {
+              return err(request, 403, "You can't message this person right now");
+            }
+          }
           const replyToId = body.replyToId || null;
           const rows = await sql(
             "insert into public.messages (conversation_id, sender_id, body, reply_to_id) " +
@@ -483,6 +939,12 @@ export default {
           );
           if (!rows[0]) return err(request, 403, "You are not in this conversation");
           const message = await getMessageRow(rows[0].id);
+          void notifyConversation(
+            conversationId,
+            user.id,
+            message && message.sender ? message.sender.display_name : null,
+            text,
+          );
           return json(request, { message }, 201);
         }
         return err(request, 405, "Method not allowed");
@@ -497,6 +959,18 @@ export default {
           const body = await bodyJson(request);
           const emoji = typeof body.emoji === "string" ? body.emoji : "";
           if (!emoji || emoji.length > 16) return err(request, 400, "emoji is required");
+          if (
+            await rateLimited([
+              {
+                query:
+                  "select count(*)::int as n from public.message_reactions where user_id = $1::uuid and created_at > now() - interval '1 minute'",
+                params: [user.id],
+                limit: 60,
+              },
+            ])
+          ) {
+            return err(request, 429, "You are reacting too fast. Wait a moment.");
+          }
           const memberRows = await sql("select public.is_message_member($1::uuid, $2::uuid) as ok", [
             messageId,
             user.id,
@@ -550,7 +1024,9 @@ export default {
         const like = "%" + q + "%";
         const rows = await sql(
           "select id, username, display_name, avatar_url, last_seen_at from public.profiles " +
-            "where id <> $1::uuid and (display_name ilike $2 or username ilike $2) order by display_name limit 20",
+            "where id <> $1::uuid and (display_name ilike $2 or username ilike $2) " +
+            "and not exists (select 1 from public.blocks b where (b.blocker_id = $1::uuid and b.blocked_id = profiles.id) or (b.blocker_id = profiles.id and b.blocked_id = $1::uuid)) " +
+            "order by display_name limit 20",
           [user.id, like],
         );
         return json(request, { users: rows });
@@ -566,6 +1042,7 @@ export default {
             "join public.profiles p on p.id = m.sender_id " +
             "join public.conversation_members cm on cm.conversation_id = m.conversation_id and cm.user_id = $2::uuid " +
             "where to_tsvector('simple', m.body) @@ plainto_tsquery('simple', $1::text) " +
+            "and not exists (select 1 from public.blocks b where b.blocker_id = $2::uuid and b.blocked_id = m.sender_id) " +
             "order by m.created_at desc limit 30",
           [q, user.id],
         );

@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from './AuthProvider'
 import { ThemeProvider } from './ThemeProvider'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -26,8 +27,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <TooltipProvider delayDuration={200}>
-              {children}
-              <Toaster position="top-center" closeButton />
+              <ErrorBoundary>
+                {children}
+                <Toaster position="top-center" closeButton />
+              </ErrorBoundary>
             </TooltipProvider>
           </AuthProvider>
         </QueryClientProvider>

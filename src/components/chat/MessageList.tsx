@@ -18,6 +18,8 @@ type MessageListProps = {
   onEdit: (message: MessageWithRelations) => void
   onDelete: (message: MessageWithRelations) => void
   onToggleReaction: (messageId: string, emoji: string, active: boolean) => void
+  onReport?: (message: MessageWithRelations) => void
+  onBlockSender?: (message: MessageWithRelations) => void
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000
@@ -39,6 +41,8 @@ export function MessageList({
   onEdit,
   onDelete,
   onToggleReaction,
+  onReport,
+  onBlockSender,
 }: MessageListProps) {
   const threadRef = useRef<HTMLDivElement | null>(null)
   const newestRef = useRef<string | null>(null)
@@ -114,6 +118,8 @@ export function MessageList({
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onToggleReaction={onToggleReaction}
+                  onReport={onReport}
+                  onBlockSender={onBlockSender}
                 />
               </Fragment>
             ))}

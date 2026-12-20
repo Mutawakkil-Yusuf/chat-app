@@ -20,6 +20,8 @@ type MessageItemProps = {
   onEdit: (message: MessageWithRelations) => void
   onDelete: (message: MessageWithRelations) => void
   onToggleReaction: (messageId: string, emoji: string, active: boolean) => void
+  onReport?: (message: MessageWithRelations) => void
+  onBlockSender?: (message: MessageWithRelations) => void
 }
 
 const HeartIcon = () => (
@@ -86,6 +88,8 @@ export function MessageItem({
   onEdit,
   onDelete,
   onToggleReaction,
+  onReport,
+  onBlockSender,
 }: MessageItemProps) {
   const isOwn = message.sender_id === currentUserId
   const sender = message.sender
@@ -189,6 +193,29 @@ export function MessageItem({
             <DropdownMenuItem variant="destructive" onClick={() => onDelete(message)}>
               Delete
             </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : onReport || onBlockSender ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="m-action"
+              aria-label="More actions"
+              title="More"
+            >
+              <MoreIcon />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="menu-paper">
+            {onReport ? (
+              <DropdownMenuItem onClick={() => onReport(message)}>Report message</DropdownMenuItem>
+            ) : null}
+            {onBlockSender ? (
+              <DropdownMenuItem variant="destructive" onClick={() => onBlockSender(message)}>
+                Block {senderName}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

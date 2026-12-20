@@ -13,6 +13,8 @@ import {
 } from '@/hooks/useMessages'
 import { useMarkConversationRead } from '@/hooks/useConversations'
 import { useTyping } from '@/hooks/useTyping'
+import { useBlockUser } from '@/hooks/useSafety'
+import { ReportDialog } from './ReportDialog'
 import { conversationTitle } from '@/lib/conversation'
 import type { ConversationOverview, MessageWithRelations } from '@/types/models'
 
@@ -33,6 +35,7 @@ export function ChatWindow({
 }: ChatWindowProps) {
   const [replyingTo, setReplyingTo] = useState<MessageWithRelations | null>(null)
   const [editing, setEditing] = useState<MessageWithRelations | null>(null)
+  const [reporting, setReporting] = useState<MessageWithRelations | null>(null)
 
   const { data: members = [] } = useMembers(conversation.id)
   const messagesQuery = useMessages(conversation.id)
@@ -42,6 +45,7 @@ export function ChatWindow({
   const editMessage = useEditMessage(currentUserId)
   const deleteMessage = useDeleteMessage(currentUserId)
   const toggleReaction = useToggleReaction(currentUserId)
+  const blockUser = useBlockUser(currentUserId)
   const markRead = useMarkConversationRead(currentUserId)
 
   const messages = useMemo(() => {
@@ -113,6 +117,22 @@ export function ChatWindow({
     )
   }
 
+  const handleBlockSender = (message: MessageWithRelations) => {
+    const name = message.sender?.display_name ?? 'them'
+    if (
+      !window.confirm(
+        `Block ${name}? You will not see their messages, and they cannot message you.`,
+      )
+    ) {
+      return
+    }
+    blockUser.mutate(message.sender_id, {
+      onError: (error) =>
+        toast.error(error instanceof Error ? error.message : 'Failed to block'),
+      onSuccess: () => toast.success('Blocked'),
+    })
+  }
+
   const replySenderName = replyingTo
     ? replyingTo.sender_id === currentUserId
       ? 'You'
@@ -154,6 +174,8 @@ export function ChatWindow({
         }}
         onDelete={handleDelete}
         onToggleReaction={handleToggleReaction}
+        onReport={(message) => setReporting(message)}
+        onBlockSender={handleBlockSender}
       />
 
       <MessageComposer
@@ -168,6 +190,13 @@ export function ChatWindow({
         onCancelReply={() => setReplyingTo(null)}
         onTyping={() => sendTyping(currentUserDisplayName)}
         replySenderName={replySenderName}
+      />
+
+      <ReportDialog
+        message={reporting}
+        onOpenChange={(open) => {
+          if (!open) setReporting(null)
+        }}
       />
     </>
   )

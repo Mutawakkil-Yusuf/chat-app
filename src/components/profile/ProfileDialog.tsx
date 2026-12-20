@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -18,6 +18,13 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useUpdateProfile } from '@/hooks/useProfile'
+import { useMyBlocks, useUnblockUser } from '@/hooks/useSafety'
+import {
+  getPushState,
+  subscribeToPush,
+  unsubscribeFromPush,
+  type PushState,
+} from '@/lib/push'
 import type { Profile } from '@/types/models'
 
 const schema = z.object({
@@ -172,7 +179,131 @@ export function ProfileDialog({
             </Button>
           </DialogFooter>
         </form>
+
+        <div className="space-y-5 border-t border-border pt-4">
+          <NotificationsSection />
+          <BlockedSection userId={userId} />
+        </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function NotificationsSection() {
+  const [pushState, setPushState] = useState<PushState | 'loading' | 'error'>('loading')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getPushState()
+      .then((state) => {
+        if (!cancelled) setPushState(state)
+      })
+      .catch(() => {
+        if (!cancelled) setPushState('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      if (pushState === 'subscribed') {
+        await unsubscribeFromPush()
+        setPushState('prompt')
+        toast.success('Notifications off')
+      } else {
+        await subscribeToPush()
+        setPushState('subscribed')
+        toast.success('Notifications on')
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not change notifications')
+      setPushState(await getPushState().catch(() => 'prompt' as PushState))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const statusText =
+    pushState === 'loading'
+      ? 'Checking…'
+      : pushState === 'subscribed'
+        ? 'On. New messages will ping this device.'
+        : pushState === 'denied'
+          ? 'Blocked in your browser settings.'
+          : pushState === 'unsupported'
+            ? 'Not supported in this browser.'
+            : pushState === 'error'
+              ? 'Could not check right now.'
+              : 'Off. Turn on to get pinged about new messages.'
+
+  const canToggle =
+    !busy &&
+    pushState !== 'loading' &&
+    pushState !== 'unsupported' &&
+    pushState !== 'denied' &&
+    pushState !== 'error'
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">Push notifications</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!canToggle}
+          onClick={() => void toggle()}
+        >
+          {pushState === 'subscribed' ? 'Turn off' : 'Turn on'}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{statusText}</p>
+    </div>
+  )
+}
+
+function BlockedSection({ userId }: { userId: string }) {
+  const { data: blocks } = useMyBlocks(userId)
+  const unblockUser = useUnblockUser(userId)
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">Blocked people</p>
+      {!blocks || blocks.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No one blocked.</p>
+      ) : (
+        <ul className="space-y-2">
+          {blocks.map((block) => (
+            <li key={block.blocked_id} className="flex items-center gap-2">
+              <UserAvatar
+                id={block.blocked_id}
+                name={block.display_name}
+                avatarUrl={block.avatar_url}
+                size={28}
+              />
+              <span className="min-w-0 flex-1 truncate text-sm">{block.display_name}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={unblockUser.isPending}
+                onClick={() =>
+                  unblockUser.mutate(block.blocked_id, {
+                    onSuccess: () => toast.success('Unblocked'),
+                    onError: () => toast.error('Failed to unblock'),
+                  })
+                }
+              >
+                Unblock
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

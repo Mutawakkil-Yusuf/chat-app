@@ -5,6 +5,8 @@ import { conversationPresenceId, conversationTitle } from '@/lib/conversation'
 import { formatLastSeen, getInitials } from '@/lib/format'
 import type { ConversationOverview, MemberWithProfile } from '@/types/models'
 import type { TypingEntry } from '@/hooks/useTyping'
+import { toast } from 'sonner'
+import { useBlockUser, useMyBlocks, useUnblockUser } from '@/hooks/useSafety'
 
 type ChatHeaderProps = {
   conversation: ConversationOverview
@@ -66,6 +68,10 @@ export function ChatHeader({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
+  const { data: myBlocks } = useMyBlocks(currentUserId)
+  const blockUser = useBlockUser(currentUserId)
+  const unblockUser = useUnblockUser(currentUserId)
+
   useEffect(() => {
     if (!detailsOpen) return
     const onPointerDown = (event: PointerEvent) => {
@@ -86,6 +92,35 @@ export function ChatHeader({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [detailsOpen])
+
+  const otherPersonId = conversation.other_user_id
+  const iBlockedOther = Boolean(
+    otherPersonId && myBlocks?.some((block) => block.blocked_id === otherPersonId),
+  )
+
+  const toggleBlockOther = () => {
+    if (!otherPersonId) return
+    if (iBlockedOther) {
+      unblockUser.mutate(otherPersonId, {
+        onError: (error) =>
+          toast.error(error instanceof Error ? error.message : 'Failed to unblock'),
+        onSuccess: () => toast.success('Unblocked'),
+      })
+      return
+    }
+    if (
+      !window.confirm(
+        `Block ${conversationTitle(conversation)}? You will not see their messages, and they cannot message you.`,
+      )
+    ) {
+      return
+    }
+    blockUser.mutate(otherPersonId, {
+      onError: (error) =>
+        toast.error(error instanceof Error ? error.message : 'Failed to block'),
+      onSuccess: () => toast.success('Blocked'),
+    })
+  }
 
   const isGroup = conversation.kind === 'group'
   const title = conversationTitle(conversation)
@@ -195,6 +230,18 @@ export function ChatHeader({
                 <span>Messages</span>
                 <span>{messageCount}</span>
               </div>
+              {!isGroup && otherPersonId ? (
+                <div className="details-row">
+                  <span>Person</span>
+                  <button
+                    type="button"
+                    className="text-sm font-medium underline underline-offset-4"
+                    onClick={toggleBlockOther}
+                  >
+                    {iBlockedOther ? 'Unblock' : 'Block'} {title}
+                  </button>
+                </div>
+              ) : null}
 
               {isGroup ? (
                 <div className="details-members">
