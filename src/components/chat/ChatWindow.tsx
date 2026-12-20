@@ -61,18 +61,12 @@ export function ChatWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id, messages.length])
 
-  const handleSend = async (
-    body: string,
-    replyToId: string | null,
-    attachment?: { key: string; kind: 'image' | 'audio' } | null,
-  ) => {
+  const handleSend = async (body: string, replyToId: string | null) => {
     try {
       await sendMessage.mutateAsync({
         conversationId: conversation.id,
         body,
         replyToId,
-        attachmentKey: attachment?.key ?? null,
-        attachmentKind: attachment?.kind ?? null,
       })
       setReplyingTo(null)
       return true

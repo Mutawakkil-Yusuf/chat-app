@@ -14,9 +14,6 @@ export type ConversationOverview =
 export type { ConversationKind }
 
 export type MessageWithRelations = Message & {
-  attachment_kind: 'image' | 'audio' | null
-  attachment_key: string | null
-  attachment_size: number | null
   sender: Pick<Profile, 'id' | 'display_name' | 'username' | 'avatar_url'> | null
   message_reactions: Pick<Reaction, 'message_id' | 'user_id' | 'emoji'>[]
   reply_to:

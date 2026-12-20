@@ -37,11 +37,6 @@ JSON map with these names:
 | `VAPID_PUBLIC_KEY` | plain | Matching public key (also shipped in the frontend) |
 | `VAPID_SUBJECT` | plain | `mailto:` contact for push services |
 | `OWNER_EMAIL` | plain | The only account allowed to read reports/errors and export backups |
-| `STORAGE_ACCESS_KEY_ID` | secret | Neon storage credential token id (S3 access key) |
-| `STORAGE_SECRET_KEY` | secret | Neon storage credential secret |
-| `STORAGE_ENDPOINT` | plain | From `get_storage` (path-style S3 endpoint) |
-| `STORAGE_REGION` | plain | e.g. `eu-central-1` |
-| `STORAGE_BUCKET` | plain | Private bucket, default `2gist-media` |
 
 `DATABASE_URL` is injected by the Function runtime. Verify a deploy with
 `GET /health` (expect `db: true`) and `node scripts/smoke-api.mjs`.
@@ -66,8 +61,6 @@ All `/api/*` routes require a Neon Auth bearer token except
 - `GET /api/search/users?q=`, `GET /api/search/messages?q=`
 - `GET|POST /api/blocks`, `DELETE /api/blocks/:userId`
 - `POST /api/reports`, `GET|PATCH /api/reports` (owner only)
-- `POST /api/conversations/:id/media?kind=image|audio` (raw body upload),
-  `GET /api/media/:key` (membership-checked download)
 - `POST|DELETE /api/push/subscribe`, `POST /api/push/test`
 - `GET /api/client-errors` (owner only), `GET /api/admin/export` (owner only)
 - `POST /api/live/seal` — seals a live query scoped to the caller

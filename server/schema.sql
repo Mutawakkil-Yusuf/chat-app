@@ -437,11 +437,11 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Media attachments (images and voice notes). Objects live in the private
--- Neon Object Storage bucket "2gist-media" under {conversation_id}/{uuid};
--- the Function proxies bytes and checks membership on every read.
--- Body text may be empty when an attachment is present (enforced in the
--- Function; the column check only caps length).
+-- Media attachments were briefly shipped (image/voice uploads proxied
+-- through the Function to the private "2gist-media" bucket) and then
+-- removed at the owner's request. The columns below are retained so the
+-- feature can return without a data migration; they are unused and nulled
+-- by the current API. Body length is capped at 4000 characters.
 -- ---------------------------------------------------------------------------
 
 alter table public.messages

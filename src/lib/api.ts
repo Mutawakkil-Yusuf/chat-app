@@ -69,27 +69,3 @@ export async function apiFetch<T>(
   }
   return data as T
 }
-
-/** POSTs raw bytes (media uploads) with the auth token attached. */
-export async function apiFetchBytes<T>(
-  path: string,
-  bytes: Blob | ArrayBuffer,
-  contentType: string,
-): Promise<T> {
-  const token = await getToken()
-  const res = await fetch(API_BASE + path, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': contentType,
-    },
-    body: bytes as BodyInit,
-  })
-  const data = (await res.json().catch(() => null)) as {
-    error?: { message?: string }
-  } | null
-  if (!res.ok) {
-    throw new Error(data?.error?.message || `Request failed (${res.status})`)
-  }
-  return data as T
-}
