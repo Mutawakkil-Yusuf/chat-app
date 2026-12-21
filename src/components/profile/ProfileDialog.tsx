@@ -110,19 +110,19 @@ export function ProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="gap-3 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Your profile</DialogTitle>
           <DialogDescription>Update how others see you in chat.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
           <div className="flex justify-center">
             <UserAvatar
               id={userId}
               name={displayName || profile.display_name}
               avatarUrl={avatarUrl || null}
-              size={72}
+              size={52}
             />
           </div>
 
@@ -167,7 +167,7 @@ export function ProfileDialog({
             <Label htmlFor="profile-bio">Bio</Label>
             <Textarea
               id="profile-bio"
-              rows={3}
+              rows={2}
               placeholder="A short line about you"
               {...register('bio')}
               aria-invalid={!!errors.bio}
@@ -177,18 +177,18 @@ export function ProfileDialog({
             ) : null}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" className="flex-1" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="animate-spin" /> : null}
               Save changes
             </Button>
           </DialogFooter>
         </form>
 
-        <div className="space-y-5 border-t border-border pt-4">
+        <div className="space-y-4 border-t border-border pt-3">
           <SoundsSection />
           <InstallSection />
           <NotificationsSection />
