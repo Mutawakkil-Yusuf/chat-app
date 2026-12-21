@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sidebar } from '@/components/chat/Sidebar'
 import { ChatWindow } from '@/components/chat/ChatWindow'
@@ -11,6 +11,7 @@ import { useOnlineUsers } from '@/hooks/useOnlineUsers'
 import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 import { flushOutbox } from '@/lib/outbox'
+import { playSound } from '@/lib/sounds'
 import { conversationTitle } from '@/lib/conversation'
 
 const BackIcon = () => (
@@ -78,6 +79,8 @@ export function ChatPage() {
   const selected = conversations.find((c) => c.id === conversationId) ?? null
   const displayName = profile?.display_name ?? user?.email ?? 'Someone'
 
+  const prevUnreadRef = useRef<number | null>(null)
+
   // Unread total (excluding the open conversation) drives the tab title
   // and the installed-app badge, like native messengers.
   useEffect(() => {
@@ -85,6 +88,14 @@ export function ChatPage() {
       (sum, c) => sum + (c.id === conversationId ? 0 : Number(c.unread_count ?? 0)),
       0,
     )
+    if (
+      prevUnreadRef.current !== null &&
+      total > prevUnreadRef.current &&
+      !document.hidden
+    ) {
+      playSound('received')
+    }
+    prevUnreadRef.current = total
     document.title = total > 0 ? `(${total}) 2gist: Come gist.` : '2gist: Come gist.'
     const badge = navigator as unknown as {
       setAppBadge?: (count: number) => Promise<void>

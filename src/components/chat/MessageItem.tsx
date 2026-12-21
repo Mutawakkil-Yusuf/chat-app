@@ -9,6 +9,7 @@ import {
 import { UserAvatar } from '@/components/UserAvatar'
 import { formatMessageTime } from '@/lib/format'
 import { ReactionPicker } from './ReactionPicker'
+import { playSound } from '@/lib/sounds'
 import type { MemberWithProfile, MessageWithRelations } from '@/types/models'
 
 type MessageItemProps = {
@@ -133,6 +134,7 @@ export const MessageItem = memo(function MessageItem({
     const mine = message.message_reactions.some(
       (reaction) => reaction.user_id === currentUserId && reaction.emoji === emoji,
     )
+    if (!mine) playSound('reaction')
     onToggleReaction(message.id, emoji, mine)
   }
 

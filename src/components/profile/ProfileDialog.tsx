@@ -32,6 +32,7 @@ import {
   promptInstall,
   subscribeInstall,
 } from '@/lib/pwa-install'
+import { isSoundEnabled, playSound, setSoundEnabled } from '@/lib/sounds'
 import type { Profile } from '@/types/models'
 
 const schema = z.object({
@@ -188,6 +189,7 @@ export function ProfileDialog({
         </form>
 
         <div className="space-y-5 border-t border-border pt-4">
+          <SoundsSection />
           <InstallSection />
           <NotificationsSection />
           <BlockedSection userId={userId} />
@@ -351,6 +353,33 @@ function InstallSection() {
         {available
           ? 'Add 2gist to your home screen for the full app feel.'
           : 'On iPhone: tap Share, then Add to Home Screen.'}
+      </p>
+    </div>
+  )
+}
+
+function SoundsSection() {
+  const [enabled, setEnabled] = useState(() => isSoundEnabled())
+
+  const toggle = () => {
+    const next = !enabled
+    setSoundEnabled(next)
+    setEnabled(next)
+    if (next) playSound('received')
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">Message sounds</p>
+        <Button type="button" size="sm" variant="outline" onClick={toggle}>
+          {enabled ? 'Turn off' : 'Turn on'}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {enabled
+          ? 'Soft blips for sending, receiving and reactions.'
+          : 'Quiet mode. No blips.'}
       </p>
     </div>
   )

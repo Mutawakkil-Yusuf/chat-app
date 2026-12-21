@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { apiFetch } from '@/lib/api'
 import { toast } from 'sonner'
 import { enqueueOutbox } from '@/lib/outbox'
+import { playSound } from '@/lib/sounds'
 import { useLiveInvalidation } from './useLiveInvalidation'
 import { useRealtimeEvents } from './useRealtimeEvents'
 import { queryKeys } from '@/lib/query-keys'
@@ -99,6 +100,7 @@ export function useSendMessage(userId: string | undefined) {
     onSuccess: (data) => {
       invalidateAll(queryClient, data.conversationId, userId)
       if (data.queued) toast.success('No connection. Message queued.')
+      else playSound('sent')
     },
   })
 }

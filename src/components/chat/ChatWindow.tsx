@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChatHeader } from './ChatHeader'
 import { MessageList } from './MessageList'
@@ -14,6 +14,7 @@ import {
 import { useMarkConversationRead } from '@/hooks/useConversations'
 import { useTyping } from '@/hooks/useTyping'
 import { useBlockUser } from '@/hooks/useSafety'
+import { playSound } from '@/lib/sounds'
 import { ReportDialog } from './ReportDialog'
 import { conversationTitle } from '@/lib/conversation'
 import type { ConversationOverview, MessageWithRelations } from '@/types/models'
@@ -60,6 +61,28 @@ export function ChatWindow({
     markRead.mutate(conversation.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id, messages.length])
+
+  const prevReactionRef = useRef<{ count: number; ready: boolean }>({
+    count: 0,
+    ready: false,
+  })
+  useEffect(() => {
+    const count = messages.reduce(
+      (sum, m) =>
+        sum + m.message_reactions.filter((r) => r.user_id !== currentUserId).length,
+      0,
+    )
+    const prev = prevReactionRef.current
+    if (!prev.ready) {
+      if (messages.length > 0) {
+        prev.count = count
+        prev.ready = true
+      }
+      return
+    }
+    if (count > prev.count) playSound('reaction')
+    prev.count = count
+  }, [messages, currentUserId])
 
   const handleSend = async (body: string, replyToId: string | null) => {
     try {
